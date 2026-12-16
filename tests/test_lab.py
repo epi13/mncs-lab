@@ -128,3 +128,39 @@ def test_subject_freshness_levels() -> None:
     changed = {"subjects": [{"repo": "mncs-lab", "source": source,
                              "revision": head, "source_digest": "sha256:dead"}]}
     assert subject_freshness(changed) == "stale"
+
+
+def test_store_sidecar_check_replays_a_temporary_record_copy(monkeypatch, tmp_path) -> None:
+    from mncs_lab import check
+
+    record = tmp_path / "LAB-EXP-001.json"
+    sidecar = record.with_suffix(".store.json")
+    record_bytes = b'{"id":"LAB-EXP-001","record_digest":"sha256:x"}\n'
+    sidecar_bytes = b'{"content_id":"stable"}\n'
+    record.write_bytes(record_bytes)
+    sidecar.write_bytes(sidecar_bytes)
+    store_path = tmp_path / "store"
+    seen = {}
+
+    def publish(staged_record, *, store_path):
+        seen["staged_record"] = staged_record
+        seen["published_bytes"] = staged_record.read_bytes()
+        seen["publish_store"] = store_path
+        staged_record.with_suffix(".store.json").write_text("temporary")
+
+    def verify(source_record, *, store_path):
+        seen["verified_record"] = source_record
+        seen["verify_store"] = store_path
+
+    monkeypatch.setattr(check, "publish_record", publish)
+    monkeypatch.setattr(check, "verify_record", verify)
+
+    check.verify_store_sidecar(record, store_path)
+
+    assert seen["staged_record"] != record
+    assert seen["published_bytes"] == record_bytes
+    assert not seen["staged_record"].exists()
+    assert seen["verified_record"] == record
+    assert seen["publish_store"] == seen["verify_store"] == store_path
+    assert record.read_bytes() == record_bytes
+    assert sidecar.read_bytes() == sidecar_bytes
