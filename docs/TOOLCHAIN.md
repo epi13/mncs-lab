@@ -18,6 +18,13 @@ its own. Three identities (never conflate them):
    (release bytes; verified before use by
    `scripts/fetch_mncs_executor.py`).
 
+The CI build compiles Store's host-side artifact with a separate immutable
+Language source pin: `epi13/mncs-language@573c16a1c03c520be8700b04f861eeba82601988`.
+This is the first pinned revision that provides `sha256.update_standard` and
+`sha256.finalize_standard`, which Store `e489b5ab36d9a5081dc0e0790ce2fa622c1fbb69`
+uses. It does not replace the Harness executor release above or change the
+source revision attached to the historical Lab kernel corpus evidence.
+
 ## Executor resolution order
 
 1. `MNCS_EXECUTOR` environment variable (explicit file path).

@@ -19,9 +19,9 @@ jobs:
       - name: Checkout pinned family sources
         uses: actions/checkout@v4
         with:
-          # Pinned below; bump only with a Lab toolchain revision change.
+          # Store's pinned source requires the standard SHA-256 API.
           repository: epi13/mncs-language
-          ref: 066897e97a8499a25ea33611d47cc7a4fcdc2b48
+          ref: 573c16a1c03c520be8700b04f861eeba82601988
           path: .dependencies/mncs-language
       - uses: actions/checkout@v4
         with:
