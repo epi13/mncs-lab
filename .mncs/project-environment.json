@@ -1,0 +1,16 @@
+{
+  "name": "mncs-lab-ecosystem-maintenance",
+  "working_checkout": "current",
+  "workspace_scope": {
+    "repositories": ["mncs-lab"]
+  },
+  "intent": {
+    "goal": "Maintain MNCS Lab implementation, verification, evidence, projections, and repository integrations.",
+    "repositories": ["mncs-lab"],
+    "constraints": [
+      "Keep Lab experiment policy and evidence in mncs-lab.",
+      "Do not reimplement compiler, language, execution, persistence, or test-provider semantics owned by other repositories.",
+      "Preserve experimental results and keep UNKNOWN distinct from PASS and FAIL."
+    ]
+  }
+}

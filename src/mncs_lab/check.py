@@ -16,6 +16,7 @@ failure: a stale record is historical evidence, not broken evidence.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -31,7 +32,7 @@ from mncs_lab.common import (
     library_path,
     subject_freshness,
 )
-from mncs_lab.store_link import verify_record
+from mncs_lab.store_link import publish_record, verify_record
 
 SUITES = (
     "tests/lab/outcome_tests.mncs",
@@ -137,6 +138,45 @@ def check_record(path: Path) -> dict:
             "fresh": subject_freshness(record)}
 
 
+def verify_store_sidecar(record_path: Path, store_path: Path) -> None:
+    """Rebuild one record in a temporary workspace copy, then verify its sidecar.
+
+    CI and developer checks use a fresh Store. Replaying the record into that
+    Store makes the check independent of someone's persistent Store contents;
+    staging the source file keeps its checked-in sidecar untouched.
+    """
+    with tempfile.TemporaryDirectory(prefix="lab-store-record-") as temp:
+        staged_record = Path(temp) / record_path.name
+        staged_record.write_bytes(record_path.read_bytes())
+        try:
+            publish_record(staged_record, store_path=store_path)
+            verify_record(record_path, store_path=store_path)
+        except Exception as exc:
+            raise LabError(
+                f"{record_path.name}: Store sidecar round-trip failed: "
+                f"{type(exc).__name__}: {exc}"
+            ) from exc
+
+
+def check_store_sidecars(records: list[Path]) -> None:
+    sidecar_records = [path for path in records
+                       if path.with_suffix(".store.json").is_file()]
+    if not sidecar_records:
+        return
+    configured_store = os.environ.get("MNCS_LAB_STORE")
+    if configured_store:
+        store_path = Path(configured_store).expanduser()
+        for path in sidecar_records:
+            verify_store_sidecar(path, store_path)
+            print(f"{path.name}: store round-trip ok")
+        return
+    with tempfile.TemporaryDirectory(prefix="lab-store-check-") as temp:
+        store_path = Path(temp) / "store"
+        for path in sidecar_records:
+            verify_store_sidecar(path, store_path)
+            print(f"{path.name}: store round-trip ok")
+
+
 def main() -> int:
     executor = find_executor()
     print(f"executor: {executor}")
@@ -155,10 +195,7 @@ def main() -> int:
     for path in records:
         info = check_record(path)
         print(f"{path.name}: standing={info['standing']} fresh={info['fresh']}")
-        sidecar = path.with_suffix(".store.json")
-        if sidecar.is_file():
-            verify_record(path)
-            print(f"{path.name}: store round-trip ok")
+    check_store_sidecars(records)
     print("lab boundary green")
     return 0
 
