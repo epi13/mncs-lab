@@ -19,7 +19,7 @@ import os
 import sys
 from pathlib import Path
 
-from .common import REPO, LabError, digest_record
+from .common import LabError, digest_record, store_python_root
 
 DOMAIN_SCHEMA = b"mncs-lab.experiment-record/1"
 
@@ -32,8 +32,7 @@ def default_store_path() -> Path:
 
 
 def _store_module():
-    root = Path(os.environ.get("MNCS_STORE_PYTHON",
-                               str(REPO.parent / "mncs-store" / "python")))
+    root = store_python_root()
     if not root.is_dir():
         raise LabError("sibling mncs-store checkout missing; cannot persist")
     sys.path.insert(0, str(root))

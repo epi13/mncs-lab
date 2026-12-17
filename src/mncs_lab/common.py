@@ -18,6 +18,8 @@ import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+FAMILY_REPOSITORIES = ("mncs-language", "mncs-test", "mncs-store")
+FAMILY_ROOT_ANCESTOR_LIMIT = 4
 
 LANGUAGE_REVISION_FILE = "docs/TOOLCHAIN.md"  # records the pinned revision, not the mechanism
 
@@ -27,6 +29,77 @@ CODE_STANDINGS = {v: k for k, v in STANDING_CODES.items()}
 
 class LabError(RuntimeError):
     pass
+
+
+def _registered_family_root(candidate: Path) -> bool:
+    """Return whether ``candidate`` contains the exact direct dependencies."""
+    if candidate.is_symlink() or not candidate.is_dir():
+        return False
+    for repository in FAMILY_REPOSITORIES:
+        checkout = candidate / repository
+        metadata = checkout / ".mncs"
+        manifest = metadata / "project.json"
+        if (checkout.is_symlink() or not checkout.is_dir()
+                or metadata.is_symlink() or manifest.is_symlink()):
+            return False
+        try:
+            identity = json.loads(manifest.read_text(encoding="utf-8")).get("repository")
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            return False
+        if identity != repository:
+            return False
+    return True
+
+
+def family_root() -> Path:
+    """Resolve the registered MNCS family root from an explicit or bounded path.
+
+    ``MNCS_FAMILY_ROOT`` is the preferred CI/container binding. Local linked
+    worktrees may discover the family root by checking at most four ancestors;
+    every candidate must contain the exact Language, Test, and Store project
+    identities. No recursive workspace scan or unverified sibling is used.
+    """
+    configured = os.environ.get("MNCS_FAMILY_ROOT")
+    if configured:
+        candidate = Path(configured).expanduser()
+        if candidate.is_symlink():
+            raise LabError("MNCS_FAMILY_ROOT must be a direct workspace directory")
+        try:
+            resolved = candidate.resolve(strict=True)
+        except OSError as exc:
+            raise LabError(f"MNCS_FAMILY_ROOT is unavailable: {candidate}") from exc
+        if not _registered_family_root(resolved):
+            raise LabError(
+                "MNCS_FAMILY_ROOT must contain direct registered checkouts for "
+                + ", ".join(FAMILY_REPOSITORIES)
+            )
+        return resolved
+
+    candidates = [REPO.parent, *REPO.parents[:FAMILY_ROOT_ANCESTOR_LIMIT]]
+    seen: set[Path] = set()
+    for candidate in candidates:
+        try:
+            resolved = candidate.resolve(strict=True)
+        except OSError:
+            continue
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        if _registered_family_root(resolved):
+            return resolved
+    raise LabError(
+        "MNCS family dependencies were not found in the bounded checkout ancestry; "
+        "set MNCS_FAMILY_ROOT to the workspace containing "
+        + ", ".join(FAMILY_REPOSITORIES)
+    )
+
+
+def store_python_root() -> Path:
+    """Return the explicitly bound Store Python package root."""
+    configured = os.environ.get("MNCS_STORE_PYTHON")
+    if configured:
+        return Path(configured).expanduser()
+    return family_root() / "mncs-store" / "python"
 
 
 def canonical_bytes(record: dict) -> bytes:
@@ -50,8 +123,9 @@ def digest_record(record: dict) -> str:
 def find_executor() -> str:
     """Resolve the mncs compiler/executor binary (host boundary).
 
-    Order: MNCS_EXECUTOR env, mncs-executor on PATH, sibling
-    mncs-language checkout builds (release preferred). Fail closed.
+    Order: MNCS_EXECUTOR env, mncs-executor on PATH, then a build under the
+    registered Language checkout in the explicit or bounded family root
+    (release preferred). Fail closed.
     """
     override = os.environ.get("MNCS_EXECUTOR")
     if override:
@@ -59,14 +133,19 @@ def find_executor() -> str:
     found = shutil.which("mncs-executor")
     if found:
         return found
-    for profile in ("release", "debug"):
-        sibling = REPO.parent / "mncs-language" / "target" / profile / "mncs"
-        if sibling.is_file():
-            return str(sibling)
+    try:
+        language = family_root() / "mncs-language"
+    except LabError:
+        language = None
+    if language is not None:
+        for profile in ("release", "debug"):
+            binary = language / "target" / profile / "mncs"
+            if binary.is_file():
+                return str(binary)
     raise LabError(
         "no MNCS executor found: set MNCS_EXECUTOR, put mncs-executor on PATH "
-        "(python3 scripts/fetch_mncs_executor.py), or check out mncs-language "
-        "next to mncs-lab and build it"
+        "(python3 scripts/fetch_mncs_executor.py), or set MNCS_FAMILY_ROOT to "
+        "a workspace containing the registered mncs-language checkout and build it"
     )
 
 
@@ -75,13 +154,16 @@ def library_path() -> str:
     native Test framework and the language library from the sibling
     checkouts (or MNCS_TEST_NATIVE / MNCS_LANGUAGE_LIBRARY overrides,
     e.g. in CI). Fail closed when a root is missing."""
-    roots = [
-        REPO,
-        Path(os.environ.get("MNCS_TEST_NATIVE",
-                            str(REPO.parent / "mncs-test" / "native"))),
-        Path(os.environ.get("MNCS_LANGUAGE_LIBRARY",
-                            str(REPO.parent / "mncs-language" / "library"))),
-    ]
+    family = None
+    if not (os.environ.get("MNCS_TEST_NATIVE") and
+            os.environ.get("MNCS_LANGUAGE_LIBRARY")):
+        family = family_root()
+    roots = [REPO]
+    roots.append(Path(os.environ["MNCS_TEST_NATIVE"]) if os.environ.get("MNCS_TEST_NATIVE")
+                 else family / "mncs-test" / "native")
+    roots.append(Path(os.environ["MNCS_LANGUAGE_LIBRARY"])
+                 if os.environ.get("MNCS_LANGUAGE_LIBRARY")
+                 else family / "mncs-language" / "library")
     missing = [str(r) for r in roots if not r.is_dir()]
     if missing:
         raise LabError(f"missing MNCS library roots: {missing}")
