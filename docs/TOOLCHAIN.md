@@ -33,8 +33,15 @@ records or depending on state left by a previous run.
 
 1. `MNCS_EXECUTOR` environment variable (explicit file path).
 2. `mncs-executor` found on `PATH`.
-3. A sibling `mncs-language` checkout build
-   (`../mncs-language/target/{release,debug}/mncs`, developers only).
+3. A build under the registered `mncs-language` checkout in the explicit or
+   bounded family root (`target/{release,debug}/mncs`, developers only).
+
+`MNCS_FAMILY_ROOT` binds the dependency workspace in CI and container runs.
+Local checkouts resolve it by checking at most four ancestors from the Lab
+checkout for direct `mncs-language`, `mncs-test`, and `mncs-store` checkouts
+whose `.mncs/project.json` identities match their repository names. This
+bounded lookup works from linked Lab worktrees without scanning the workspace
+or assuming that `.worktrees` is the family root.
 4. Otherwise fail closed pointing at `scripts/fetch_mncs_executor.py`.
 
 The runner and the check boundary never download anything by themselves.
@@ -45,8 +52,8 @@ The runner and the check boundary never download anything by themselves.
 assembled by `mncs_lab.library_path()`:
 
 1. this repository root (Lab kernels and suites);
-2. `../mncs-test/native` (native assertions/suite semantics);
-3. `../mncs-language/library` (standard library).
+2. `MNCS_TEST_NATIVE` or the registered `mncs-test/native` dependency;
+3. `MNCS_LANGUAGE_LIBRARY` or the registered `mncs-language/library` dependency.
 
 Every test-bearing module must `use mncs.test.suite` (see LAB-PRESS-003);
 module names mirror file paths relative to a library root.

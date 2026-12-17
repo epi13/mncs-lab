@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import datetime
 import json
-import os
 import tempfile
 from pathlib import Path
 
@@ -29,6 +28,7 @@ from .common import (
     digest_bytes,
     digest_file,
     digest_record,
+    family_root,
     find_executor,
     git_dirty,
     git_head,
@@ -59,7 +59,7 @@ def load_definition(path: Path) -> dict:
 
 def check_subjects(definition: dict) -> dict:
     """Reproducibility gate: pinned revisions must match clean checkouts."""
-    family = Path(os.environ.get("MNCS_FAMILY_ROOT", str(REPO.parent)))
+    family = family_root()
     state = {}
     for subject in definition["subjects"]:
         repo = family / subject["repo"] if subject["repo"] != "mncs-lab" else REPO

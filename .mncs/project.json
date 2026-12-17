@@ -1,14 +1,50 @@
 {
   "schema_version": "mncs-family.repository-manifest/v0alpha1",
   "repository": "mncs-lab",
-  "revision": 2,
+  "revision": 3,
   "manifest_location": "in-repository",
   "authority": {"note": "Lab owns controlled experiment discipline over MNCS behavior (typed definitions, native comparison/outcome semantics, digest-pinned records, grounded pressures); it does not own parsing, execution orchestration, persistence authority, or language semantics."},
   "contracts": {
     "provides": [
       {"contract": "experiment-discipline", "version": "0.1", "kind": "mncs-library", "stability": "experimental", "fingerprint_sources": ["mncs/lab/"]}
     ],
-    "consumes": [],
+    "consumes": [
+      {
+        "contract": "mncs-language.cli-toolchain",
+        "envelope": {"op": "exact", "version": "1"},
+        "evidence_refs": ["src/mncs_lab/common.py", "docs/TOOLCHAIN.md", ".github/workflows/ci.yml"],
+        "required": true,
+        "scope": "canonical executor and linked-worktree source fallback"
+      },
+      {
+        "contract": "mncs-language.source-profile",
+        "envelope": {"compatibility_ceiling": "0.18", "op": "compatible-minor", "version": "0.18"},
+        "evidence_refs": ["mncs/lab/", "tests/lab/", ".github/workflows/ci.yml"],
+        "required": true,
+        "scope": "Lab kernels and their canonical test suites"
+      },
+      {
+        "contract": "mncs-language.core-standard-library",
+        "envelope": {"op": "exact", "version": "1"},
+        "evidence_refs": ["src/mncs_lab/common.py", ".github/workflows/ci.yml"],
+        "required": true,
+        "scope": "MNCS_LIBRARY_PATH standard-library root"
+      },
+      {
+        "contract": "mncs-test.test-provider",
+        "envelope": {"op": "exact", "version": "1"},
+        "evidence_refs": ["src/mncs_lab/common.py", "tests/lab/", ".github/workflows/ci.yml"],
+        "required": true,
+        "scope": "native MNCS test assertion and suite sources"
+      },
+      {
+        "contract": "mncs-store.persistent-object",
+        "envelope": {"op": "exact", "version": "1"},
+        "evidence_refs": ["src/mncs_lab/store_link.py", ".github/workflows/ci.yml"],
+        "required": true,
+        "scope": "content-addressed experiment record persistence and round-trip"
+      }
+    ],
     "tests": [{"test": "lab-check", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["python3", "scripts/lab_check.py"], "timeout_seconds": 300}}]
   }
 ,

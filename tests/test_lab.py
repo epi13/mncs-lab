@@ -8,6 +8,7 @@ here reimplements them. Nothing here needs an executor.
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -15,8 +16,55 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from mncs_lab.check import standing_for
-from mncs_lab.common import canonical_bytes, digest_bytes, digest_record
+from mncs_lab.common import (
+    LabError,
+    canonical_bytes,
+    digest_bytes,
+    digest_record,
+    family_root,
+    store_python_root,
+)
 from mncs_lab.runner import analyze_agreement, standing_for_tally
+
+
+def _family_workspace(root: Path) -> Path:
+    for repository in ("mncs-language", "mncs-test", "mncs-store"):
+        manifest = root / repository / ".mncs" / "project.json"
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        manifest.write_text(json.dumps({"repository": repository}), encoding="utf-8")
+    return root
+
+
+def test_family_root_resolves_from_linked_worktree_ancestry(monkeypatch, tmp_path) -> None:
+    from mncs_lab import common
+
+    workspace = _family_workspace(tmp_path / "Projects")
+    lab_worktree = workspace / "mncs-lab" / ".worktrees" / "campaign"
+    lab_worktree.mkdir(parents=True)
+    monkeypatch.setattr(common, "REPO", lab_worktree)
+    monkeypatch.delenv("MNCS_FAMILY_ROOT", raising=False)
+
+    assert family_root() == workspace.resolve()
+    assert store_python_root() == workspace / "mncs-store" / "python"
+
+
+def test_family_root_requires_registered_direct_dependencies(monkeypatch, tmp_path) -> None:
+    from mncs_lab import common
+
+    configured = tmp_path / "dependencies"
+    _family_workspace(configured)
+    (configured / "mncs-test" / ".mncs" / "project.json").write_text(
+        '{"repository":"different-project"}', encoding="utf-8",
+    )
+    monkeypatch.setattr(common, "REPO", tmp_path / "outside" / "mncs-lab")
+    monkeypatch.setenv("MNCS_FAMILY_ROOT", str(configured))
+
+    try:
+        family_root()
+    except LabError as exc:
+        assert "registered checkouts" in str(exc)
+    else:
+        raise AssertionError("unregistered family dependency was accepted")
 
 
 def test_standing_rule_matches_mncs_lattice() -> None:
