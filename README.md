@@ -353,11 +353,16 @@ the sibling release CLI independently of the pinned experiment executor.
 The native publication application accepts a catalog grant containing a
 single record and a relative output filename. It checks the record schema
 and digest before emitting the compact payload and the original spaced
-descriptor as ASCII pages. The Python transport joins the pages and calls
-the embedded Store. The native replay application checks the returned
+descriptor as ASCII pages. `applications/store_bytes.json` writes these
+as `payload` and `descriptor` in an empty directory granted with
+`--grant-fs output=DIR`. Neither file has a trailing newline. The Python
+transport passes both files unchanged to the embedded Store. The native replay application checks the returned
 domain and compares the descriptor and payload byte for byte. It emits
 a sidecar only for a committed or duplicate write whose logical, content
 and binding IDs agree with those read back from Store.
+`applications/store_sidecar.json` takes the same three arguments as the
+receipt command and a fresh `output` directory. It writes the verified
+sidecar as newline-terminated JSON to `sidecar.json`.
 
 Replay commits an in-memory snapshot and reopens the same Store without
 calling the sidecar writer. The native replay application compares the

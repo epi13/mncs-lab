@@ -1,0 +1,11 @@
+{
+  "schema_version": "mncs.native-application/1",
+  "application_identity": "mncs-lab.store_bytes",
+  "source": "../mncs/lab/publication.mncs",
+  "module": "mncs.lab.publication",
+  "entry_function": "store_bytes",
+  "profile": "0.19",
+  "libraries": ["..", "../../mncs-test/native", "../../mncs-stdlib/library"],
+  "environment_keys": [],
+  "required_capabilities": ["records", "catalog", "output"]
+}

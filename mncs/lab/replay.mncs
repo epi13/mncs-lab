@@ -2,6 +2,7 @@ mncs 0.19;
 
 module mncs.lab.replay;
 
+use mncs.lab.staging as staging;
 use mncs.std.application.v1 as app;
 use mncs.lab.query as query;
 
@@ -100,5 +101,24 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
         return app.failure([83,116,111,114,101,32,114,101,112,108,97,121,32,99,104,97,110,103,101,100,32,116,104,101,32,114,101,99,111,114,100,32,111,114,32,115,105,100,101,99,97,114], 1);
     }
     if !same_link(evidence.expected, evidence.actual) { return app.failure([83,116,111,114,101,32,98,105,110,100,105,110,103,32,100,114,105,102,116], 1); }
+    return app.success([]);
+}
+
+fn store_sidecar(context: ApplicationContext) -> (result: ApplicationExit)
+    capability records
+    capability output
+    effect structured_write authorized_by records
+    effect structured_read authorized_by records
+    effect sha256_digest authorized_by records
+    effect fs_list authorized_by output
+    effect fs_write authorized_by output
+{
+    if context.argv_count != 3 || !staging.unused() { return app.failure([105, 110, 118, 97, 108, 105, 100, 32, 97, 114, 103, 117, 109, 101, 110, 116, 115, 32, 111, 114, 32, 111, 99, 99, 117, 112, 105, 101, 100, 32, 111, 117, 116, 112, 117, 116], 2); }
+    let result_state: ApplicationExit = main(context);
+    if result_state.exit_code != 0 { return result_state; }
+    let report: Receipt = structured_read(context.argv[2], [109, 110, 99, 115, 45, 108, 97, 98, 46, 114, 101, 99, 101, 105, 112, 116, 47, 49]);
+    if !staging.save([115, 105, 100, 101, 99, 97, 114, 46, 106, 115, 111, 110], true, structured_encode(report.sidecar)) {
+        return app.failure([99, 97, 110, 110, 111, 116, 32, 115, 116, 97, 103, 101, 32, 83, 116, 111, 114, 101, 32, 98, 121, 116, 101, 115], 1);
+    }
     return app.success([]);
 }

@@ -1,0 +1,38 @@
+mncs 0.19;
+
+module mncs.lab.staging;
+
+// Write exact Store bytes or newline-terminated evidence into a fresh grant.
+fn save(name: [byte; up_to 64], add_newline: bool, pages: [[byte; up_to 4096]; up_to 1024]) -> (result: bool)
+    capability output
+    effect fs_write authorized_by output
+{
+    if pages.len == 0 { return false; }
+    let pad: [byte; 64] = [0; 64];
+    let newline: [byte; up_to 64] = [10];
+    let index: u64 = fs_create_file(name, pad[0..0]);
+    iterate i over pages carrying total: u64 = 0 {
+        let page: [byte; up_to 4096] = pages[i];
+        iterate j up_to 64 carrying written: u64 = 0 {
+            let at: u64 = j * 64;
+            if at < page.len {
+                let left: u64 = page.len - at;
+                let n: u64 = select(left < 64, left, 64);
+                let buf: [byte; 64] = copy_span(pad, 0, page, at, n);
+                if fs_append_bytes_at(index, buf[0..n]) != n { return false; }
+            }
+            next written = written + 1;
+        }
+        next total = total + page.len;
+    }
+    if total == 0 { return false; }
+    if add_newline { return fs_append_bytes_at(index, newline) == 1; }
+    return true;
+}
+
+fn unused() -> (result: bool)
+    capability output
+    effect fs_list authorized_by output
+{
+    return fs_list_count() == 0;
+}

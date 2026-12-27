@@ -51,30 +51,29 @@ def _publication(record: dict) -> tuple[bytes, bytes]:
     with tempfile.TemporaryDirectory(prefix="lab-publication-") as work:
         catalog = Path(work) / "input"
         catalog.mkdir()
+        output = Path(work) / "output"
+        output.mkdir()
         (catalog / "record.json").write_bytes(json.dumps(record).encode("utf-8"))
         result = subprocess.run(
-            [application_cli(), "run-app", str(REPO / "applications/publication.json"),
+            [application_cli(), "run-app", str(REPO / "applications/store_bytes.json"),
              "--grant-structured", "records", "--grant-fs", f"catalog={catalog}",
+             "--grant-fs", f"output={output}",
              "--step-budget", "60000000", "--", "publication.json"],
             cwd=work, capture_output=True, text=True, timeout=600, check=False)
         if result.returncode:
             raise LabError(f"native publication refused: {result.stderr[-1000:]}")
-        report = json.loads((Path(work) / "publication.json").read_bytes())
-        if report.get("schema_version") != "mncs-lab.publication/1":
-            raise LabError("unexpected publication schema")
-        return ("".join(report["payload"]).encode("ascii"),
-                "".join(report["descriptor"]).encode("ascii"))
+        return (output / "payload").read_bytes(), (output / "descriptor").read_bytes()
 
 
 def publish_record(record_path: Path, *, store_path: Path | None = None) -> Path:
     record = json.loads(record_path.read_text(encoding="utf-8"))
     sidecar = _commit(record, store_path or default_store_path())
     sidecar_path = record_path.with_suffix(".store.json")
-    sidecar_path.write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
+    sidecar_path.write_bytes(sidecar)
     return sidecar_path
 
 
-def _commit(record: dict, store_path: Path) -> dict:
+def _commit(record: dict, store_path: Path) -> bytes:
     """Commit a snapshot without access to the source or sidecar paths."""
     payload, descriptor = _publication(record)
 
@@ -111,7 +110,7 @@ def _link(obj, identity: str, digest: str) -> dict:
 
 
 def _readback(stored, descriptor: bytes, payload: bytes, evidence: dict, *,
-              publish: bool = False) -> dict:
+              publish: bool = False) -> bytes | dict:
     readback = {
         "schema_version": "mncs-lab.readback/1",
         "domain": stored.domain_schema.decode("ascii"),
@@ -122,19 +121,22 @@ def _readback(stored, descriptor: bytes, payload: bytes, evidence: dict, *,
     with tempfile.TemporaryDirectory(prefix="lab-replay-") as work:
         (Path(work) / "readback.json").write_bytes(json.dumps(readback).encode())
         (Path(work) / "evidence.json").write_bytes(json.dumps(evidence).encode())
+        application = "store_sidecar.json" if publish else "replay.json"
+        grants = []
+        if publish:
+            staging = Path(work) / "output"
+            staging.mkdir()
+            grants = ["--grant-fs", f"output={staging}"]
         output = ["receipt.json"] if publish else []
         result = subprocess.run(
-            [application_cli(), "run-app", str(REPO / "applications/replay.json"),
+            [application_cli(), "run-app", str(REPO / "applications" / application), *grants,
              "--grant-structured", "records", "--step-budget", "60000000", "--",
              "readback.json", "evidence.json", *output],
             cwd=work, capture_output=True, text=True, timeout=600, check=False)
         if result.returncode:
             raise LabError(f"native Store readback refused: {result.stderr[-1000:]}")
         if publish:
-            report = json.loads((Path(work) / "receipt.json").read_bytes())
-            if report.get("schema_version") != "mncs-lab.receipt/1":
-                raise LabError("unexpected Store receipt schema")
-            return report["sidecar"]
+            return (staging / "sidecar.json").read_bytes()
         return evidence["expected"]
 
 
