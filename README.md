@@ -10,6 +10,10 @@ Controlled investigations over MNCS behavior as a current MNCS application: type
 ```
 
 ```bash
+../mncs-language/target/release/mncs run-app applications/corpus.json --grant-fs fixtures=corpora --step-budget 120000000
+```
+
+```bash
 python3 scripts/lab_check.py
 ```
 
@@ -112,10 +116,11 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── outcome.mncs           # hypothesis-standing algebra
 │   ├── variants.mncs          # controlled-comparison (variant integrity)
 │   ├── query.mncs             # bounded record and pressure queries
+│   ├── corpus.mncs            # frozen inventory and byte verification
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
-├── applications/              # native catalog and freshness entry points
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 8 query tests)
+├── applications/              # native catalog, freshness and corpus checks
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 11 query and corpus tests)
 ├── tests/test_lab.py          # record transport and Store tests (5 tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
@@ -146,7 +151,10 @@ proof-aware introspection, pressure. Against today's architecture:
 # Resolve the toolchain (explicit, digest-verified) or use a sibling checkout.
 export MNCS_EXECUTOR="$PWD/../mncs-language/target/release/mncs"
 
-# Enforcement boundary: corpora sync + native suites + record integrity.
+# Check the frozen inventory with the profile 0.19 executor.
+"$MNCS_EXECUTOR" run-app applications/corpus.json --grant-fs fixtures=corpora --step-budget 120000000
+
+# Run the kernel suites, record checks and Store round-trips.
 python3 scripts/lab_check.py
 
 # Run only from a clean checkout at the exact revision in the definition.
@@ -173,7 +181,10 @@ variant integrity makes the tally inconclusive. The runner rejects case
 inventories that differ from their declared corpus before issuing a record.
 
 The checked-in corpora are the test inputs. Review expected values independently
-before updating `corpora/SHA256SUMS`. The record and Store checks still use
+before updating `corpora/SHA256SUMS`. The native inventory check requires
+sorted JSON paths, lowercase digests, two spaces and LF endings. It rejects
+empty inventories, manifests over 1024 bytes, more than 256 directory
+entries and JSON inputs over 16 KiB each. The record and Store checks still use
 Python for transport. A historical definition refuses a different checkout
 revision even when the recorded source bytes still match.
 

@@ -3,6 +3,7 @@ mncs 0.19;
 module tests.lab.query_tests;
 
 use mncs.lab.query as query;
+use mncs.lab.corpus as corpus;
 use mncs.lab.freshness as freshness;
 use mncs.test.assertions;
 use mncs.test.suite;
@@ -72,4 +73,26 @@ test later_matches_cannot_erase_drift() -> (result: TestResult) {
     let changed: u64 = freshness.combine(3, 2, head, head);
     let kept: u64 = freshness.combine(2, 3, head, head);
     return from_assertion(equals_bool(true, content == 1 && unknown == 3 && changed == 2 && kept == 2, 9508));
+}
+
+test corpus_rows_use_sha256sum_format() -> (result: TestResult) {
+    let row: ByteWriter = corpus.row(out.open(), [171; 32], [97,46,106,115,111,110]);
+    let reference: ByteWriter = out.append(out.open(), [97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,32,32,99,111,114,112,111,114,97,47,97,46,106,115,111,110,10]);
+    return from_assertion(equals_bool(true, corpus.matches(row, reference), 9509));
+}
+
+test corpus_inventory_rejects_drift_and_omissions() -> (result: TestResult) {
+    let first: ByteWriter = corpus.row(out.open(), [0; 32], [97,46,106,115,111,110]);
+    let digest: [byte; 32] = [0; 32];
+    let changed: ByteWriter = corpus.row(out.open(), replace(digest, 31, 1), [97,46,106,115,111,110]);
+    let both: ByteWriter = corpus.row(first, [1; 32], [98,46,106,115,111,110]);
+    let drift: bool = corpus.matches(first, changed) || corpus.matches(both, first);
+    let missing: bool = corpus.matches(first, both) || corpus.matches(out.open(), out.open());
+    return from_assertion(equals_bool(false, drift || missing, 9510));
+}
+
+test corpus_overflow_cannot_match_a_prefix() -> (result: TestResult) {
+    let full: ByteWriter = out.append(out.open(), [97; 1024]);
+    let overflow: ByteWriter = out.put(full, 98);
+    return from_assertion(equals_bool(false, corpus.matches(overflow, full) || corpus.matches(full, overflow), 9511));
 }

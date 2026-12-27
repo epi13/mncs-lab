@@ -3,6 +3,7 @@
   "purpose": "Controlled investigations over MNCS behavior as a current MNCS application: typed experiment definitions, MNCS-native comparison and outcome semantics, Test-proven kernels, canonical execution, digest-pinned records, and grounded language/compiler pressure with reproducers.",
   "entry": [
     "../mncs-language/target/release/mncs test tests/lab/comparison_tests.mncs --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json",
+    "../mncs-language/target/release/mncs run-app applications/corpus.json --grant-fs fixtures=corpora --step-budget 120000000",
     "python3 scripts/lab_check.py"
   ],
   "milestones": [

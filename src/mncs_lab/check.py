@@ -2,13 +2,13 @@
 
 Checks (fail closed, nonzero exit on integrity breakage):
 
-1. frozen corpus bytes match their reviewed digests (drift gate);
-2. all four ``mncs test`` suites PASS on the canonical toolchain;
-3. every record validates: schema keys, content digest, standing matches
+1. all four ``mncs test`` suites PASS on the canonical toolchain;
+2. every record validates: schema keys, content digest, standing matches
    the tally rule, tally matches the recorded agreement lists, witness
    flags are met, referenced files exist with matching digests;
-4. Store round-trip for every record carrying a publication sidecar.
+3. Store round-trip for every record carrying a publication sidecar.
 
+The native corpus application checks the frozen inventory separately.
 The native freshness application reports revision and content drift separately.
 """
 
@@ -27,7 +27,6 @@ from mncs_lab.common import (
     REPO,
     STANDING_CODES,
     LabError,
-    digest_file,
     digest_record,
     find_executor,
     library_path,
@@ -41,14 +40,6 @@ SUITES = (
     "tests/lab/variant_tests.mncs",
     "tests/lab/session_tests.mncs",
 )
-
-
-def check_corpora() -> None:
-    expected = (REPO / "corpora/SHA256SUMS").read_text(encoding="ascii").splitlines()
-    actual = [f"{digest_file(p).removeprefix('sha256:')}  corpora/{p.name}"
-              for p in sorted((REPO / "corpora").glob("*.json"))]
-    if not actual or actual != expected:
-        raise LabError("corpus inventory or digest mismatch")
 
 
 def check_suites(executor: str) -> dict:
@@ -158,8 +149,6 @@ def check_store_sidecars(records: list[Path]) -> None:
 def main() -> int:
     executor = find_executor()
     print(f"executor: {executor}")
-    check_corpora()
-    print("corpora in sync")
     suites = check_suites(executor)
     for suite, result in suites.items():
         print(f"{suite}: {result['summary']}")

@@ -1,7 +1,7 @@
 {
   "schema_version": "mncs-family.repository-manifest/v0alpha1",
   "repository": "mncs-lab",
-  "revision": 4,
+  "revision": 5,
   "manifest_location": "in-repository",
   "authority": {
     "note": "Lab owns controlled experiment discipline over MNCS behavior (typed definitions, native comparison/outcome semantics, digest-pinned records, grounded pressures); it does not own parsing, execution orchestration, persistence authority, or language semantics."
@@ -20,6 +20,7 @@
     ],
     "consumes": [],
     "tests": [
+      {"test": "corpus-inventory", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "run-app", "applications/corpus.json", "--grant-fs", "fixtures=corpora", "--step-budget", "120000000"], "timeout_seconds": 600}},
       {"test": "lab-check", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["python3", "scripts/lab_check.py"], "timeout_seconds": 300}},
       {"test": "comparison-tests", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "test", "tests/lab/comparison_tests.mncs", "--library", ".", "--library", "../mncs-test/native", "--library", "../mncs-stdlib/library", "--format", "json"], "timeout_seconds": 600}},
       {"test": "outcome-tests", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "test", "tests/lab/outcome_tests.mncs", "--library", ".", "--library", "../mncs-test/native", "--library", "../mncs-stdlib/library", "--format", "json"], "timeout_seconds": 600}},

@@ -43,7 +43,6 @@ jobs:
         run: curl --fail --location --silent --show-error --retry 3 --max-time 300 https://github.com/epi13/mncs-harness/releases/download/toolchain/mncs-executor-066897e/mncs-executor-linux-x86_64 --output mncs-executor
       - run: sha256sum --check docs/executor.sha256
       - run: chmod +x mncs-executor
-      - run: sha256sum --check corpora/SHA256SUMS
       - name: Build pinned Language CLI and embed library for Store verification
         run: cargo build --release -p mncs-cli -p mncs-embed
         working-directory: .dependencies/mncs-language
@@ -92,6 +91,8 @@ jobs:
       - name: Build profile 0.19 executor
         working-directory: mncs-language
         run: cargo build --release --locked -p mncs-cli
+      - name: Verify frozen corpus inventory and bytes
+        run: ../mncs-language/target/release/mncs run-app applications/corpus.json --grant-fs fixtures=corpora --step-budget 120000000
       - name: Record selection and digest tests
         run: ../mncs-language/target/release/mncs test tests/lab/query_tests.mncs --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json
       - name: Read the checked-in catalog

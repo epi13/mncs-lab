@@ -1,6 +1,6 @@
 """Host-side tests for the Lab record machinery.
 
-Record transport, deterministic corpora and Store isolation stay here.
+Record transport and Store isolation stay here.
 Agreement and standing tests run natively in the comparison and query suites.
 """
 
@@ -25,25 +25,6 @@ def test_canonical_bytes_are_stable() -> None:
     left = {"b": [1, 2], "a": {"y": True, "x": None}}
     right = {"a": {"x": None, "y": True}, "b": [1, 2]}
     assert digest_bytes(canonical_bytes(left)) == digest_bytes(canonical_bytes(right))
-
-
-def test_corpus_inventory_detects_changes(tmp_path, monkeypatch) -> None:
-    import shutil
-
-    import pytest
-
-    from mncs_lab import check
-
-    shutil.copytree(check.REPO / "corpora", tmp_path / "corpora")
-    monkeypatch.setattr(check, "REPO", tmp_path)
-    check.check_corpora()
-    corpus = next((tmp_path / "corpora").glob("*.json"))
-    corpus.write_bytes(corpus.read_bytes() + b" ")
-    with pytest.raises(check.LabError):
-        check.check_corpora()
-    corpus.unlink()
-    with pytest.raises(check.LabError):
-        check.check_corpora()
 
 
 def test_store_sidecar_check_replays_a_temporary_record_copy(monkeypatch, tmp_path) -> None:

@@ -1,0 +1,73 @@
+mncs 0.19;
+
+module mncs.lab.corpus;
+
+use mncs.lab.query as query;
+use mncs.lab.freshness as freshness;
+use mncs.std.application.v1 as app;
+use mncs.std.byte_writer.v1 as out;
+use mncs.std.sha256.v1 as sha;
+
+// Reconstruct the reviewed sha256sum text from the directory inventory.
+// Each row is lowercase hex, two spaces, the relative path and LF.
+fn row(w: ByteWriter, digest: [byte; 32], name: [byte; up_to 64]) -> (result: ByteWriter) {
+    iterate i over digest carrying text: ByteWriter = w {
+        let n: u64 = digest[i] as u64;
+        next text = out.put(out.put(text, freshness.digit(n / 16)), freshness.digit(n % 16));
+    }
+    return out.put(out.append(out.append(text, [32,32,99,111,114,112,111,114,97,47]), name), 10);
+}
+
+fn append_file(w: ByteWriter, index: u64) -> (result: ByteWriter)
+    capability fixtures
+    effect fs_list authorized_by fixtures
+    effect fs_read authorized_by fixtures
+{
+    let name: [byte; up_to 64] = fs_entry_name_at(index);
+    if name.len < 5 { return w; }
+    if !query.equal(name[name.len - 5..name.len], [46,106,115,111,110]) { return w; }
+    let size: u64 = fs_entry_size_at(index);
+    if size > 16384 { return ByteWriter { bytes: w.bytes, len: w.len, ok: false }; }
+    let buf: [byte; 256] = [0; 256];
+    let blocks: [byte; up_to 256] = buf[0..(size + 63) / 64];
+    iterate j over blocks carrying st: DigestState = sha.init() {
+        let remaining: u64 = size - j * 64;
+        let data: [byte; up_to 64] = fs_read_bytes_at(index, j * 64, select(remaining < 64, remaining, 64));
+        next st = sha.update_standard(st, data, data.len);
+    }
+    if st.total != size { return ByteWriter { bytes: w.bytes, len: w.len, ok: false }; }
+    return row(w, sha.finalize_standard(st), name);
+}
+
+fn matches(actual: ByteWriter, expected: ByteWriter) -> (result: bool) {
+    return actual.ok && expected.ok && actual.len > 0 && query.equal(out.finish(actual), out.finish(expected));
+}
+
+fn main(context: ApplicationContext) -> (result: ApplicationExit)
+    capability fixtures
+    effect fs_list authorized_by fixtures
+    effect fs_read authorized_by fixtures
+{
+    let count: u64 = fs_list_count();
+    let buf: [byte; 256] = [0; 256];
+    if count > 256 { return app.failure([116,111,111,32,109,97,110,121,32,101,110,116,114,105,101,115], 1); }
+    let entries: [byte; up_to 256] = buf[0..count];
+    iterate i over entries carrying manifest: u64 = count {
+        let item: [byte; up_to 64] = fs_entry_name_at(i);
+        next manifest = select(query.equal(item, [83,72,65,50,53,54,83,85,77,83]), i, manifest);
+    }
+    if manifest == count { return app.failure([109,105,115,115,105,110,103,32,83,72,65,50,53,54,83,85,77,83], 1); }
+    let size: u64 = fs_entry_size_at(manifest);
+    if size > 1024 { return app.failure([109,97,110,105,102,101,115,116,32,116,111,111,32,108,97,114,103,101], 1); }
+    let chunks: [byte; up_to 256] = buf[0..(size + 63) / 64];
+    iterate j over chunks carrying expected: ByteWriter = out.open() {
+        let left: u64 = size - j * 64;
+        let data: [byte; up_to 64] = fs_read_bytes_at(manifest, j * 64, select(left < 64, left, 64));
+        next expected = out.append(expected, data);
+    }
+    iterate k over entries carrying actual: ByteWriter = out.open() {
+        next actual = append_file(actual, k);
+    }
+    if expected.len != size || !matches(actual, expected) { return app.failure([99,111,114,112,117,115,32,105,110,118,101,110,116,111,114,121,32,111,114,32,100,105,103,101,115,116,32,109,105,115,109,97,116,99,104], 1); }
+    return app.success([99,111,114,112,111,114,97,32,105,110,32,115,121,110,99,10]);
+}
