@@ -3,6 +3,8 @@ mncs 0.19;
 module tests.lab.audit_tests;
 
 use mncs.lab.audit as audit;
+use mncs.lab.preflight as preflight;
+use mncs.lab.query as query;
 use mncs.test.assertions;
 use mncs.test.suite;
 
@@ -24,4 +26,27 @@ test links_are_relative_to_their_declared_root() -> (result: TestResult) {
     let outside: bool = audit.contains(paths, [120,47], [121,47,97]);
     let traversal: bool = audit.contains(paths, [120,47], [120,47,46,46,47,97]);
     return from_assertion(equals_bool(true, valid && !outside && !traversal, 9517));
+}
+
+test revision_requires_the_complete_git_line() -> (result: TestResult) {
+    let pin: [byte; 40] = [97; 40];
+    let line: [byte; 41] = [97; 41];
+    let windows: [byte; 42] = [97; 42];
+    let lf: bool = preflight.exact_revision(pin, replace(line, 40, 10));
+    let crlf: bool = preflight.exact_revision(pin, replace(replace(windows, 40, 13), 41, 10));
+    let short: bool = preflight.exact_revision(pin, pin);
+    let extra: bool = preflight.exact_revision(pin, replace(windows, 41, 10));
+    return from_assertion(equals_bool(true, lf && crlf && !short && !extra, 9518));
+}
+
+test checkout_requires_repository_revision_and_clean_status() -> (result: TestResult) {
+    let pin: [byte; 40] = [97; 40];
+    let line: [byte; 41] = [97; 41];
+    let subject: Subject = Subject { repo: [120], subject_name: [97], source: [], revision: pin, source_digest: [] };
+    let clean: Checkout = Checkout { repo: [120], head: replace(line, 40, 10), status: [] };
+    let ok: u64 = preflight.checkout_state(subject, clean);
+    let wrong: u64 = preflight.checkout_state(subject, Checkout { ..clean, repo: [121] });
+    let changed: u64 = preflight.checkout_state(Subject { ..subject, revision: replace(pin, 39, 98) }, clean);
+    let dirty: u64 = preflight.checkout_state(subject, Checkout { ..clean, status: [77,32,97,10] });
+    return from_assertion(equals_bool(true, ok == 0 && wrong == 2 && changed == 2 && dirty == 3, 9519));
 }

@@ -1,16 +1,7 @@
-"""Shared host-boundary helpers for mncs-lab.
-
-Host code in this package owns only legitimate process/filesystem
-concerns: locating the executor, invoking it, hashing bytes, reading git
-state, and moving JSON records. All experiment semantics (standing
-combination, variant integrity, session policy) live in MNCS under
-``mncs/lab/`` and are proven by ``mncs test`` suites. Nothing here
-reimplements them.
-"""
+"""Transport helpers for Git, the pinned executor and native Lab applications."""
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import shutil
@@ -28,10 +19,6 @@ CODE_STANDINGS = {v: k for k, v in STANDING_CODES.items()}
 
 class LabError(RuntimeError):
     pass
-
-
-def digest_file(path: Path) -> str:
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def application_cli() -> str:
@@ -109,16 +96,6 @@ def git_head(repo: Path) -> str:
         capture_output=True, text=True, check=True,
     )
     return completed.stdout.strip()
-
-
-def git_dirty(repo: Path) -> bool:
-    completed = subprocess.run(
-        ["git", "-C", str(repo), "status", "--short"],
-        capture_output=True, text=True, check=True,
-    )
-    tracked = [line for line in completed.stdout.splitlines()
-               if not line.startswith("??")]
-    return bool(tracked)
 
 
 def run(args: list, *, timeout: int = 600) -> subprocess.CompletedProcess:

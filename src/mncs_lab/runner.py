@@ -30,61 +30,47 @@ from .common import (
     LabError,
     application_cli,
     digest_document,
-    digest_file,
     digest_record,
     find_executor,
-    git_dirty,
     git_head,
     library_path,
     run,
 )
 
-BACKENDS = {
-    "mncs-portable-wasm-mvp": "wasm",
-    "mncs-research-bytecode": "bytecode",
-    "mncs-cranelift": "cranelift",
-}
-
-DEFINITION_SCHEMA = "mncs-lab.experiment-definition/1"
 RECORD_SCHEMA = "mncs-lab.experiment-record/1"
 
 
 def load_definition(path: Path) -> dict:
-    definition = json.loads(path.read_text(encoding="utf-8"))
-    if definition.get("schema_version") != DEFINITION_SCHEMA:
-        raise LabError(f"{path}: unsupported schema {definition.get('schema_version')}")
-    for key in ("id", "question", "hypothesis", "subjects", "variants",
-                "intended_dimension", "controls", "corpora", "evaluation_rule"):
-        if key not in definition:
-            raise LabError(f"{path}: definition missing {key!r}")
-    return definition
-
-
-def check_subjects(definition: dict) -> dict:
-    """Reproducibility gate: pinned revisions must match clean checkouts."""
+    """Collect Git output and admit the same definition snapshot used for execution."""
+    raw = path.read_bytes()
+    definition = json.loads(raw)
     family = Path(os.environ.get("MNCS_FAMILY_ROOT", str(REPO.parent)))
-    state = {}
+    checkouts = {}
+    rows = []
     for subject in definition["subjects"]:
-        repo = family / subject["repo"] if subject["repo"] != "mncs-lab" else REPO
-        head = git_head(repo)
-        dirty = git_dirty(repo)
-        source = REPO / subject["source"]
-        if not source.is_file():
-            raise LabError(f"missing subject source: {source}")
-        actual_digest = digest_file(source)
-        state[subject["module"]] = {
-            "head": head, "dirty": dirty, "source_digest": actual_digest,
-        }
-        if head != subject["revision"]:
-            raise LabError(
-                f"{subject['module']}: checkout {head} != pinned {subject['revision']} "
-                "(a historical result must not silently become evidence for another revision)"
-            )
-        if dirty:
-            raise LabError(f"{subject['module']}: tracked tree is dirty; commit first")
-        if actual_digest != subject["source_digest"]:
-            raise LabError(f"{subject['module']}: source digest drift vs definition")
-    return state
+        name = subject["repo"]
+        if name not in checkouts:
+            repo = REPO if name == "mncs-lab" else family / name
+            git = ["git", "-C", str(repo)]
+            head = subprocess.check_output([*git, "rev-parse", "--verify", "HEAD"], timeout=30)
+            status = subprocess.check_output(
+                [*git, "status", "--porcelain=v1", "--untracked-files=no"], timeout=30)
+            checkouts[name] = {"repo": name, "head": head.decode("ascii"),
+                               "status": status.decode("utf-8", errors="replace")}
+        rows.append(checkouts[name])
+    with tempfile.TemporaryDirectory(prefix="lab-preflight-") as work:
+        (Path(work) / "definition.json").write_bytes(raw)
+        (Path(work) / "checkouts.json").write_text(
+            json.dumps({"schema_version": "mncs-lab.checkouts/1", "checkouts": rows}),
+            encoding="utf-8")
+        result = subprocess.run(
+            [application_cli(), "run-app", str(REPO / "applications/preflight.json"),
+             "--grant-structured", "records", "--grant-fs", f"sources={REPO / 'mncs/lab'}",
+             "--step-budget", "60000000", "--", "definition.json", "checkouts.json"],
+            cwd=work, capture_output=True, text=True, timeout=600, check=False)
+        if result.returncode:
+            raise LabError(f"{path}: preflight refused: {result.stderr[-1500:]}")
+    return definition
 
 
 def run_corpus(executor: str, source: Path, backend: str, corpus: Path,
@@ -236,7 +222,6 @@ def execute(definition_path: Path, *, records_dir: Path,
     exp_id = definition["id"]
     executor = find_executor()
     version = run([executor, "--version"], timeout=60)
-    check_subjects(definition)
     intended = int(definition["intended_dimension"])
     variants = definition["variants"]
 

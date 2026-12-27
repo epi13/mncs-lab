@@ -1,0 +1,72 @@
+mncs 0.19;
+
+module mncs.lab.preflight;
+
+use mncs.lab.query as query;
+use mncs.lab.freshness as freshness;
+use mncs.std.application.v1 as app;
+
+record Prediction { statement: [byte; up_to 4096] }
+record Configuration { id: [byte; up_to 128], backend: [byte; up_to 128], codes: [u64; 4] }
+record Definition {
+    id: [byte; up_to 64], question: [byte; up_to 4096], hypothesis: Prediction,
+    subjects: [Subject; up_to 256], variants: [Configuration; up_to 256],
+    intended_dimension: u64, controls: [[byte; up_to 4096]; up_to 256],
+    corpora: [[byte; up_to 4096]; up_to 1024], evaluation_rule: [byte; up_to 4096]
+}
+
+// The launcher transports Git output for each subject in declaration order.
+// Preserve newlines and reject partial or malformed revision output.
+record Checkout { repo: [byte; up_to 64], head: [byte; up_to 128], status: [byte; up_to 4096] }
+record Snapshot { checkouts: [Checkout; up_to 256] }
+
+fn exact_revision(pin: [byte; up_to 64], line: [byte; up_to 4096]) -> (result: bool) {
+    if pin.len != 40 && pin.len != 64 { return false; }
+    if line.len != pin.len + 1 && line.len != pin.len + 2 { return false; }
+    if line[line.len - 1] != 10 { return false; }
+    if line.len == pin.len + 2 && line[pin.len] != 13 { return false; }
+    iterate i over pin carrying same: bool = true {
+        next same = same && pin[i] == line[i];
+    }
+    return same;
+}
+
+fn checkout_state(subject: Subject, checkout: Checkout) -> (result: u64) {
+    if !query.equal(subject.repo, checkout.repo) || !exact_revision(subject.revision, checkout.head) { return 2; }
+    if checkout.status.len != 0 { return 3; }
+    return 0;
+}
+
+fn admit(code: u64, checkout: Checkout, subject: Subject) -> (result: u64)
+    capability sources
+    effect fs_list authorized_by sources
+    effect fs_read authorized_by sources
+{
+    if code != 0 { return code; }
+    let state: u64 = checkout_state(subject, checkout);
+    if state != 0 { return state; }
+    if freshness.check(subject) != 0 { return 4; }
+    return 0;
+}
+
+fn main(context: ApplicationContext) -> (result: ApplicationExit)
+    capability records
+    capability sources
+    effect structured_read authorized_by records
+    effect fs_list authorized_by sources
+    effect fs_read authorized_by sources
+{
+    if context.argv_count != 2 { return app.failure([101,120,112,101,99,116,101,100,32,100,101,102,105,110,105,116,105,111,110,32,97,110,100,32,99,104,101,99,107,111,117,116,32,115,110,97,112,115,104,111,116], 2); }
+    let snapshot: Snapshot = structured_read(context.argv[1], [109,110,99,115,45,108,97,98,46,99,104,101,99,107,111,117,116,115,47,49]);
+    let definition: Definition = structured_project(context.argv[0], [109,110,99,115,45,108,97,98,46,101,120,112,101,114,105,109,101,110,116,45,100,101,102,105,110,105,116,105,111,110,47,49], [123,34,115,117,98,106,101,99,116,115,46,42,46,115,117,98,106,101,99,116,95,110,97,109,101,34,58,34,109,111,100,117,108,101,34,44,34,99,111,114,112,111,114,97,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
+    if definition.subjects.len == 0 || definition.subjects.len != snapshot.checkouts.len || definition.variants.len < 2 || definition.intended_dimension >= 4 {
+        return app.failure([105,110,118,97,108,105,100,32,101,120,112,101,114,105,109,101,110,116,32,100,105,109,101,110,115,105,111,110,115,32,111,114,32,99,104,101,99,107,111,117,116,32,99,111,117,110,116], 2);
+    }
+    iterate i over definition.subjects carrying code: u64 = 0 {
+        next code = admit(code, snapshot.checkouts[i], definition.subjects[i]);
+    }
+    if code == 2 { return app.failure([99,104,101,99,107,111,117,116,32,100,105,102,102,101,114,115,32,102,114,111,109,32,112,105,110,110,101,100,32,114,101,118,105,115,105,111,110], 1); }
+    if code == 3 { return app.failure([116,114,97,99,107,101,100,32,116,114,101,101,32,100,105,114,116,121,32,111,114,32,117,110,97,118,97,105,108,97,98,108,101], 1); }
+    if code == 4 { return app.failure([115,111,117,114,99,101,32,109,105,115,115,105,110,103,44,32,111,118,101,114,115,105,122,101,100,32,111,114,32,99,104,97,110,103,101,100], 1); }
+    return app.success([101,120,112,101,114,105,109,101,110,116,32,112,105,110,115,32,118,101,114,105,102,105,101,100,10]);
+}

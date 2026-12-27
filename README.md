@@ -116,6 +116,7 @@ proof-aware introspection, pressure. Against today's architecture:
 ```text
 .
 ├── mncs/lab/                  # MNCS-native semantics (the canonical Lab)
+│   ├── preflight.mncs         # definition, checkout and source admission
 │   ├── audit.mncs             # record integrity and file references
 │   ├── comparison.mncs        # ordered cases, record validation and standing
 │   ├── outcome.mncs           # hypothesis-standing algebra
@@ -129,7 +130,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 17 application tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 19 application tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -201,6 +202,16 @@ entries and JSON inputs over 16 KiB each. The record and Store checks still use
 Python for transport. A historical definition refuses a different checkout
 revision even when the recorded source bytes still match.
 
+## Experiment admission
+
+The launcher takes one Git snapshot per distinct checkout and passes the
+revision and tracked status to the native preflight application in subject
+order. Untracked files do not invalidate an experiment. Preflight requires
+matching repository names, exact revisions, clean tracked trees and matching
+source bytes under the read-only `mncs/lab` grant. It rejects kernel files
+over 16 KiB and accepts up to 256 subjects. The definition must describe
+at least two variants with four dimension codes each.
+
 ## Experiment audit
 
 The native audit verifies the record schema, filename, digest, agreement
@@ -268,7 +279,7 @@ family-wide declarations in the Commons exchange:
 ## What host code remains and why
 
 `src/mncs_lab/` and `scripts/` own process/filesystem effects only:
-locating the executor, invoking it, hashing bytes, reading git state,
+locating the executor, invoking it, reading Git state,
 writing records and Store publication. The query applications run directly through MNCS. Semantics
 (combination order, controlled pairs, lifecycle, classification) live in
 MNCS and are proven by Test; the host never reimplements them.
