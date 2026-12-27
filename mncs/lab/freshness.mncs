@@ -71,10 +71,14 @@ fn include_subject(level: u64, subject: Subject, head: [byte; up_to 1024]) -> (r
     effect fs_read authorized_by sources
 {
     if !query.equal(subject.repo, [109,110,99,115,45,108,97,98]) || level == 2 { return level; }
-    let state: u64 = check(subject);
-    if state == 2 { return 2; }
+    return combine(level, check(subject), subject.revision, head);
+}
+
+// Stale evidence dominates unknown, then changed revisions, then exact pins.
+fn combine(level: u64, state: u64, revision: [byte; up_to 64], head: [byte; up_to 1024]) -> (result: u64) {
+    if level == 2 || state == 2 { return 2; }
     if state == 3 || level == 3 { return 3; }
-    if level == 1 || head.len != 40 || !query.equal(subject.revision, head) { return 1; }
+    if level == 1 || head.len != 40 || !query.equal(revision, head) { return 1; }
     return 0;
 }
 

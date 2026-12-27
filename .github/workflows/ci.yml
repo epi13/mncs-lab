@@ -97,4 +97,4 @@ jobs:
       - name: Read the checked-in catalog
         run: ../mncs-language/target/release/mncs run-app applications/query.json --grant-structured records --grant-fs catalog=experiments/records --step-budget 10000000 -- list
       - name: Compare pinned source bytes
-        run: ../mncs-language/target/release/mncs run-app applications/freshness.json --grant-structured records --grant-fs sources=mncs/lab --step-budget 60000000 -- list - experiments/records/LAB-EXP-*.json
+        run: ../mncs-language/target/release/mncs run-app applications/freshness.json --grant-structured records --grant-fs sources=mncs/lab --step-budget 60000000 -- list "${{ github.sha }}" experiments/records/LAB-EXP-*.json

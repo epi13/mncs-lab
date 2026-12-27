@@ -96,33 +96,6 @@ def git_head(repo: Path) -> str:
     return completed.stdout.strip()
 
 
-def subject_freshness(record: dict) -> str | None:
-    """How current an experiment record is against this checkout.
-
-    ``current``: revisions pinned == HEAD. ``current-content``: revisions
-    moved but every pinned subject's bytes are unchanged, so the evidence
-    still describes identical code. ``stale``: a subject changed and the
-    experiment should be rerun before its conclusion is cited as current.
-    """
-    try:
-        current = git_head(REPO)
-    except (OSError, ValueError, subprocess.CalledProcessError):
-        return None
-    subjects = [s for s in record.get("subjects", []) if s.get("repo") == "mncs-lab"]
-    if not subjects:
-        return None
-    for subject in subjects:
-        source = REPO / subject["source"]
-        try:
-            if not source.is_file() or digest_file(source) != subject.get("source_digest"):
-                return "stale"
-        except OSError:
-            return "stale"
-    if all(s.get("revision") == current for s in subjects):
-        return "current"
-    return "current-content"
-
-
 def git_dirty(repo: Path) -> bool:
     completed = subprocess.run(
         ["git", "-C", str(repo), "status", "--short"],

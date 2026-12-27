@@ -49,3 +49,27 @@ test digest_requires_complete_hex() -> (result: TestResult) {
     let changed: bool = freshness.digest_matches(digest, [115,104,97,50,53,54,58,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,97]);
     return from_assertion(equals_bool(true, ok && !short && !changed, 9505));
 }
+
+test freshness_requires_matching_content_and_revision() -> (result: TestResult) {
+    let head: [byte; 40] = [97; 40];
+    let moved: [byte; 40] = replace(head, 39, 98);
+    let current: u64 = freshness.combine(4, 0, head, head);
+    let content: u64 = freshness.combine(current, 0, moved, head);
+    let stale: u64 = freshness.combine(current, 2, head, head);
+    return from_assertion(equals_bool(true, current == 0 && content == 1 && stale == 2, 9506));
+}
+
+test incomplete_revision_cannot_establish_current() -> (result: TestResult) {
+    let missing: u64 = freshness.combine(4, 0, [], []);
+    let short: u64 = freshness.combine(4, 0, [97], [97]);
+    return from_assertion(equals_bool(true, missing == 1 && short == 1, 9507));
+}
+
+test later_matches_cannot_erase_drift() -> (result: TestResult) {
+    let head: [byte; 40] = [97; 40];
+    let content: u64 = freshness.combine(1, 0, head, head);
+    let unknown: u64 = freshness.combine(3, 0, head, head);
+    let changed: u64 = freshness.combine(3, 2, head, head);
+    let kept: u64 = freshness.combine(2, 3, head, head);
+    return from_assertion(equals_bool(true, content == 1 && unknown == 3 && changed == 2 && kept == 2, 9508));
+}

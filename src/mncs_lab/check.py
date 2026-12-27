@@ -9,8 +9,7 @@ Checks (fail closed, nonzero exit on integrity breakage):
    flags are met, referenced files exist with matching digests;
 4. Store round-trip for every record carrying a publication sidecar.
 
-Freshness (record revision vs current checkout) is REPORTED, never a
-failure: a stale record is historical evidence, not broken evidence.
+The native freshness application reports revision and content drift separately.
 """
 
 from __future__ import annotations
@@ -32,7 +31,6 @@ from mncs_lab.common import (
     digest_record,
     find_executor,
     library_path,
-    subject_freshness,
 )
 from mncs_lab.runner import _comparison, int_arg
 from mncs_lab.store_link import publish_record, verify_record
@@ -115,8 +113,7 @@ def check_record(path: Path) -> dict:
         if not (REPO / press).is_file():
             raise LabError(f"{path.name}: pressure link missing: {press}")
 
-    return {"id": record["id"], "standing": record["standing"]["value"],
-            "fresh": subject_freshness(record)}
+    return {"id": record["id"], "standing": record["standing"]["value"]}
 
 
 def verify_store_sidecar(record_path: Path, store_path: Path) -> None:
@@ -174,7 +171,7 @@ def main() -> int:
         print("no experiment records yet")
     for path in records:
         info = check_record(path)
-        print(f"{path.name}: standing={info['standing']} fresh={info['fresh']}")
+        print(f"{path.name}: standing={info['standing']}")
     check_store_sidecars(records)
     print("lab boundary green")
     return 0

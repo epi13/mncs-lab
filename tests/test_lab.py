@@ -46,22 +46,6 @@ def test_corpus_inventory_detects_changes(tmp_path, monkeypatch) -> None:
         check.check_corpora()
 
 
-def test_subject_freshness_levels() -> None:
-    from mncs_lab.common import REPO, digest_file, git_head, subject_freshness
-
-    head = git_head(REPO)
-    source = "mncs/lab/outcome.mncs"
-    current = {"subjects": [{"repo": "mncs-lab", "source": source,
-                             "revision": head, "source_digest": digest_file(REPO / source)}]}
-    assert subject_freshness(current) == "current"
-    moved = {"subjects": [{"repo": "mncs-lab", "source": source,
-                           "revision": "0" * 40, "source_digest": digest_file(REPO / source)}]}
-    assert subject_freshness(moved) == "current-content"
-    changed = {"subjects": [{"repo": "mncs-lab", "source": source,
-                             "revision": head, "source_digest": "sha256:dead"}]}
-    assert subject_freshness(changed) == "stale"
-
-
 def test_store_sidecar_check_replays_a_temporary_record_copy(monkeypatch, tmp_path) -> None:
     from mncs_lab import check
 

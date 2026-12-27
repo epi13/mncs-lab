@@ -115,7 +115,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog and freshness entry points
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 5 query tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 8 query tests)
 ├── tests/test_lab.py          # record transport and Store tests (5 tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
@@ -152,7 +152,10 @@ python3 scripts/lab_check.py
 # Run only from a clean checkout at the exact revision in the definition.
 python3 scripts/lab_run.py experiments/definitions/LAB-EXP-001.json
 
-# Query checked-in records with the profile 0.19 executor.
+# Report freshness separately with the profile 0.19 executor.
+"$MNCS_EXECUTOR" run-app applications/freshness.json --grant-structured records --grant-fs sources=mncs/lab --step-budget 60000000 -- list "$(git rev-parse HEAD)" experiments/records/LAB-EXP-*.json
+
+# Query checked-in records.
 "$MNCS_EXECUTOR" run-app applications/query.json --grant-structured records --grant-fs catalog=experiments/records --step-budget 10000000 -- list
 ```
 
