@@ -7,5 +7,5 @@
   "profile": "0.19",
   "libraries": ["..", "../../mncs-test/native", "../../mncs-stdlib/library"],
   "environment_keys": [],
-  "required_capabilities": ["records", "executor", "fixtures"]
+  "required_capabilities": ["records", "executor", "fixtures", "sources"]
 }

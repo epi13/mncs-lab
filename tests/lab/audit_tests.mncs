@@ -118,3 +118,10 @@ test suite_audit_requires_all_selected_tests_to_pass() -> (result: TestResult) {
     let ok: bool = audit.complete_suite(report, [97]) && !audit.complete_suite(report, [98]);
     return from_assertion(equals_bool(true, ok && !audit.complete_suite(filtered, [97]) && !audit.complete_suite(failed, [97]), 9525));
 }
+
+test preflight_binds_outputs_to_a_catalog_id() -> (result: TestResult) {
+    let accepted: bool = preflight.catalog_id([76,65,66,45,69,88,80,45,48,48,49]);
+    let directory: bool = preflight.catalog_id([76,65,66,45,69,88,80,45,47,120]);
+    let sidecar: bool = preflight.catalog_id([76,65,66,45,69,88,80,45,49,46,115,116,111,114,101]);
+    return from_assertion(equals_bool(true, accepted && !directory && !sidecar && !preflight.catalog_id([]), 9536));
+}

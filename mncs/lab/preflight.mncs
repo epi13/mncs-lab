@@ -2,6 +2,7 @@ mncs 0.19;
 
 module mncs.lab.preflight;
 
+use mncs.std.byte_writer.v1 as out;
 use mncs.lab.query as query;
 use mncs.lab.freshness as freshness;
 use mncs.std.application.v1 as app;
@@ -59,6 +60,23 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
     if context.argv_count != 2 { return app.failure([101,120,112,101,99,116,101,100,32,100,101,102,105,110,105,116,105,111,110,32,97,110,100,32,99,104,101,99,107,111,117,116,32,115,110,97,112,115,104,111,116], 2); }
     let snapshot: Snapshot = structured_read(context.argv[1], [109,110,99,115,45,108,97,98,46,99,104,101,99,107,111,117,116,115,47,49]);
     let definition: Definition = structured_project(context.argv[0], [109,110,99,115,45,108,97,98,46,101,120,112,101,114,105,109,101,110,116,45,100,101,102,105,110,105,116,105,111,110,47,49], [123,34,115,117,98,106,101,99,116,115,46,42,46,115,117,98,106,101,99,116,95,110,97,109,101,34,58,34,109,111,100,117,108,101,34,44,34,99,111,114,112,111,114,97,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
+    return validate(definition, snapshot);
+}
+
+// The record and evidence directory must share one catalog-safe ID.
+fn catalog_id(id: [byte; up_to 64]) -> (result: bool) {
+    if id.len > 59 { return false; }
+    let name: ByteWriter = out.append(out.append(out.open(), id), [46,106,115,111,110]);
+    let filename: [byte; up_to 64] = name.bytes[0..name.len];
+    return query.is_record(filename);
+}
+
+fn validate(definition: Definition, snapshot: Snapshot) -> (result: ApplicationExit)
+    capability sources
+    effect fs_list authorized_by sources
+    effect fs_read authorized_by sources
+{
+    if !catalog_id(definition.id) { return app.failure([105,110,118,97,108,105,100,32,101,120,112,101,114,105,109,101,110,116,32,105,100], 2); }
     if definition.subjects.len == 0 || definition.subjects.len != snapshot.checkouts.len || definition.variants.len < 2 || definition.intended_dimension >= 4 {
         return app.failure([105,110,118,97,108,105,100,32,101,120,112,101,114,105,109,101,110,116,32,100,105,109,101,110,115,105,111,110,115,32,111,114,32,99,104,101,99,107,111,117,116,32,99,111,117,110,116], 2);
     }

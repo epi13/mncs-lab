@@ -142,7 +142,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 35 application tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 36 application tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -234,8 +234,12 @@ revision even when the recorded source bytes still match.
 ## Experiment admission
 
 The launcher takes one Git snapshot per distinct checkout and passes the
-revision and tracked status to the native preflight application in subject
-order. Untracked files do not invalidate an experiment. Preflight requires
+revision and tracked status in the run's `checkouts` array in subject order.
+The experiment application runs the same checks as standalone preflight
+on the submitted definition before scheduling. Grant `sources` read access
+to `mncs/lab`. Experiment IDs must fit the catalog's `LAB-EXP-*` format in
+59 bytes and cannot contain path separators or end in `.store`.
+Untracked files do not invalidate an experiment. Preflight requires
 matching repository names, exact revisions, clean tracked trees and matching
 source bytes under the read-only `mncs/lab` grant. It rejects kernel files
 over 16 KiB and accepts up to 256 subjects. The definition must describe
@@ -243,7 +247,7 @@ at least two variants with four dimension codes each.
 
 ## Experiment scheduling
 
-After preflight the runner records the UTC start time in `executed_at`
+The runner records the UTC start time in `executed_at`
 and invokes `applications/experiment.json` with the executor path, a
 `mncs-lab.run/1` input and an output path. The input supplies the repository
 root and the kernel names in corpus declaration order. MNCS resolves each

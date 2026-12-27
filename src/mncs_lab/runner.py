@@ -32,10 +32,8 @@ from .common import (
 )
 
 
-def load_definition(path: Path) -> dict:
-    """Collect Git output and admit the same definition snapshot used for execution."""
-    raw = path.read_bytes()
-    definition = json.loads(raw)
+def checkout_snapshot(definition: dict) -> list[dict]:
+    """Capture raw Git output for the native admission check."""
     family = Path(os.environ.get("MNCS_FAMILY_ROOT", str(REPO.parent)))
     checkouts = {}
     rows = []
@@ -50,26 +48,13 @@ def load_definition(path: Path) -> dict:
             checkouts[name] = {"repo": name, "head": head.decode("ascii"),
                                "status": status.decode("utf-8", errors="replace")}
         rows.append(checkouts[name])
-    with tempfile.TemporaryDirectory(prefix="lab-preflight-") as work:
-        (Path(work) / "definition.json").write_bytes(raw)
-        (Path(work) / "checkouts.json").write_text(
-            json.dumps({"schema_version": "mncs-lab.checkouts/1", "checkouts": rows}),
-            encoding="utf-8")
-        result = subprocess.run(
-            [application_cli(), "run-app", str(REPO / "applications/preflight.json"),
-             "--grant-structured", "records", "--grant-fs", f"sources={REPO / 'mncs/lab'}",
-             "--step-budget", "60000000", "--", "definition.json", "checkouts.json"],
-            cwd=work, capture_output=True, text=True, timeout=600, check=False)
-        if result.returncode:
-            raise LabError(f"{path}: preflight refused: {result.stderr[-1500:]}")
-    return definition
+    return rows
 
 
 def execute(definition_path: Path, *, records_dir: Path,
             evidence_dir: Path, persist: bool = False,
             store_path: Path | None = None) -> Path:
-    definition = load_definition(definition_path)
-    exp_id = definition["id"]
+    definition = json.loads(definition_path.read_bytes())
     selected = find_executor()
     program = shutil.which(selected)
     if not program:
@@ -82,6 +67,7 @@ def execute(definition_path: Path, *, records_dir: Path,
         request = {
             "schema_version": "mncs-lab.run/1",
             "definition": definition,
+            "checkouts": checkout_snapshot(definition),
             "root": str(REPO),
             "kernels": list(definition["corpora"]),
             "executed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
@@ -97,6 +83,7 @@ def execute(definition_path: Path, *, records_dir: Path,
         executed = subprocess.run(
             [application_cli(), "run-app", str(REPO / "applications/experiment.json"),
              "--grant-structured", "records", "--grant-process", f"executor={executor}",
+             "--grant-fs", f"sources={REPO / 'mncs/lab'}",
              "--grant-fs", f"fixtures={REPO / 'corpora'}",
              "--step-budget", "128000000", "--", executor, "run.json", "report.json"],
             cwd=workdir, capture_output=True, text=True, timeout=1200, check=False)
@@ -106,6 +93,7 @@ def execute(definition_path: Path, *, records_dir: Path,
         if report.get("schema_version") != "mncs-lab.evidence/1":
             raise LabError("unexpected evidence schema")
         compact = report["evidence"]
+        exp_id = compact["record"]
         record = json.loads("".join(report["payload"]))
 
         records_dir.mkdir(parents=True, exist_ok=True)
