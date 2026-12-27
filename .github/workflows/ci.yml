@@ -39,10 +39,11 @@ jobs:
       - name: Install pinned Python verification tools
         run: python -m pip install --disable-pip-version-check -r requirements-ci.txt
       - uses: dtolnay/rust-toolchain@stable
-      - name: Provision pinned MNCS executor
-        run: |
-          python scripts/fetch_mncs_executor.py --dest '${{ runner.temp }}/mncs-bin/mncs-executor'
-          echo "MNCS_EXECUTOR=${{ runner.temp }}/mncs-bin/mncs-executor" >> "$GITHUB_ENV"
+      - name: Fetch pinned MNCS executor
+        run: curl --fail --location --silent --show-error --retry 3 --max-time 300 https://github.com/epi13/mncs-harness/releases/download/toolchain/mncs-executor-066897e/mncs-executor-linux-x86_64 --output mncs-executor
+      - run: sha256sum --check docs/executor.sha256
+      - run: chmod +x mncs-executor
+      - run: sha256sum --check corpora/SHA256SUMS
       - name: Build pinned Language CLI and embed library for Store verification
         run: cargo build --release -p mncs-cli -p mncs-embed
         working-directory: .dependencies/mncs-language
@@ -53,6 +54,7 @@ jobs:
       - name: Enforcement boundary
         run: python scripts/lab_check.py
         env:
+          MNCS_EXECUTOR: ${{ github.workspace }}/mncs-executor
           MNCS_FAMILY_ROOT: ${{ github.workspace }}/.dependencies
           MNCS_BIN: ${{ github.workspace }}/.dependencies/mncs-language/target/release/mncs
           MNCS_TEST_NATIVE: ${{ github.workspace }}/.dependencies/mncs-test/native

@@ -1,0 +1,3 @@
+# Reviewed corpus digests cover exact LF bytes on every checkout.
+corpora/*.json text eol=lf
+mncs/lab/*.mncs text eol=lf

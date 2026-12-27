@@ -6,11 +6,11 @@
 Controlled investigations over MNCS behavior as a current MNCS application: typed experiment definitions, MNCS-native comparison and outcome semantics, Test-proven kernels, canonical execution, digest-pinned records, and grounded language/compiler pressure with reproducers.
 
 ```bash
-python3 scripts/lab_check.py
+../mncs-language/target/release/mncs test tests/lab/comparison_tests.mncs --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json
 ```
 
 ```bash
-python3 scripts/lab_run.py experiments/definitions/LAB-EXP-001.json
+python3 scripts/lab_check.py
 ```
 
 Declared capabilities (declarations do not establish execution health):
@@ -108,17 +108,18 @@ proof-aware introspection, pressure. Against today's architecture:
 ```text
 .
 ├── mncs/lab/                  # MNCS-native semantics (the canonical Lab)
+│   ├── comparison.mncs        # ordered case batches and integrity-aware standing
 │   ├── outcome.mncs           # hypothesis-standing algebra
 │   ├── variants.mncs          # controlled-comparison (variant integrity)
 │   └── session.mncs           # interactive-session policy (no live session yet)
-├── tests/lab/                 # mncs test suites proving the kernels (31 tests)
-├── tests/test_lab.py          # host-side record/rule/query tests (10 tests)
-├── corpora/                   # executable kernel corpora (generator-built, drift-gated)
+├── tests/lab/                 # mncs test suites proving the kernels (38 tests)
+├── tests/test_lab.py          # record transport, query and Store tests (7 tests)
+├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
 │   └── records/               # digest-pinned records + Store sidecars
 ├── evidence/                  # compact per-run observation summaries
-├── scripts/                   # lab_run / lab_check / lab_query + builders/fetch
+├── scripts/                   # lab_run / lab_check / lab_query
 ├── src/mncs_lab/              # host boundary (process/filesystem only, no semantics)
 ├── pressure/
 │   ├── registry.md            # grounded entries (LAB-PRESS-001/002/003)
@@ -140,12 +141,12 @@ proof-aware introspection, pressure. Against today's architecture:
 
 ```bash
 # Resolve the toolchain (explicit, digest-verified) or use a sibling checkout.
-python3 scripts/fetch_mncs_executor.py --dest ~/.local/bin/mncs-executor
+export MNCS_EXECUTOR="$PWD/../mncs-language/target/release/mncs"
 
 # Enforcement boundary: corpora sync + native suites + record integrity.
 python3 scripts/lab_check.py
 
-# Execute an experiment definition end to end.
+# Run only from a clean checkout at the exact revision in the definition.
 python3 scripts/lab_run.py experiments/definitions/LAB-EXP-001.json
 
 # Query prior work instead of repeating it.
@@ -153,6 +154,20 @@ python3 scripts/lab_query.py list
 python3 scripts/lab_query.py by-subject mncs.lab.variants
 python3 scripts/lab_query.py negatives
 ```
+
+## Comparison and fixture integrity
+
+The native comparison consumes ordered batches of up to 32 cases, each
+with up to 256 variant slots. A missing return occupies an empty slot.
+Incomplete rows and empty tallies are UNKNOWN. A disagreement in a complete
+row contradicts the hypothesis even if other rows are incomplete. Invalid
+variant integrity makes the tally inconclusive. The runner rejects case
+inventories that differ from their declared corpus before issuing a record.
+
+The checked-in corpora are the test inputs. Review expected values independently
+before updating `corpora/SHA256SUMS`. The record and Store checks still use
+Python for transport. A historical definition refuses a different checkout
+revision even when the recorded source bytes still match.
 
 ## Current experiments
 

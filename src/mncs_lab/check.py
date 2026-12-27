@@ -2,8 +2,8 @@
 
 Checks (fail closed, nonzero exit on integrity breakage):
 
-1. corpora in sync with the generator (drift gate);
-2. all three ``mncs test`` suites PASS on the canonical toolchain;
+1. frozen corpus bytes match their reviewed digests (drift gate);
+2. all four ``mncs test`` suites PASS on the canonical toolchain;
 3. every record validates: schema keys, content digest, standing matches
    the tally rule, tally matches the recorded agreement lists, witness
    flags are met, referenced files exist with matching digests;
@@ -27,34 +27,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mncs_lab.common import (
     REPO,
     LabError,
+    digest_file,
     digest_record,
     find_executor,
     library_path,
     subject_freshness,
 )
+from mncs_lab.runner import standing_for_tally
 from mncs_lab.store_link import publish_record, verify_record
 
 SUITES = (
     "tests/lab/outcome_tests.mncs",
+    "tests/lab/comparison_tests.mncs",
     "tests/lab/variant_tests.mncs",
     "tests/lab/session_tests.mncs",
 )
 
-STANDING_RULE_ORDER = ("CONTRADICTED", "UNKNOWN", "SUPPORTED")
-
 
 def check_corpora() -> None:
-    sys.path.insert(0, str(REPO / "scripts"))
-    import build_lab_corpora
-    with tempfile.TemporaryDirectory(prefix="lab-corpora-check-") as tmp:
-        out = Path(tmp)
-        build_lab_corpora.build(out)
-        for name, _, _ in build_lab_corpora.KERNELS:
-            fresh = (out / f"lab-{name}-corpus.json").read_text()
-            pinned = (REPO / "corpora" / f"lab-{name}-corpus.json").read_text()
-            if fresh != pinned:
-                raise LabError(f"corpus drift: corpora/lab-{name}-corpus.json "
-                               "(regenerate with scripts/build_lab_corpora.py)")
+    expected = (REPO / "corpora/SHA256SUMS").read_text(encoding="ascii").splitlines()
+    actual = [f"{digest_file(p).removeprefix('sha256:')}  corpora/{p.name}"
+              for p in sorted((REPO / "corpora").glob("*.json"))]
+    if not actual or actual != expected:
+        raise LabError("corpus inventory or digest mismatch")
 
 
 def check_suites(executor: str) -> dict:
@@ -79,16 +74,6 @@ def check_suites(executor: str) -> dict:
 def subprocess_run(args: list, env: dict):
     return subprocess.run(args, capture_output=True, text=True, timeout=600,
                              env=env, check=False)
-
-
-def standing_for(tally: dict, integrity_ok: bool) -> str:
-    if not integrity_ok:
-        return "INCONCLUSIVE"
-    if tally.get("contradicted", 0) > 0:
-        return "CONTRADICTED"
-    if tally.get("unknown", 0) > 0:
-        return "UNKNOWN"
-    return "SUPPORTED"
 
 
 def check_record(path: Path) -> dict:
@@ -116,7 +101,7 @@ def check_record(path: Path) -> dict:
     for witness in record["variant_integrity"].get("witnesses", []):
         if not witness.get("met"):
             raise LabError(f"{path.name}: variant integrity witness unmet")
-    expected = standing_for(tally, integrity_ok)
+    expected = standing_for_tally(tally, integrity_ok)
     if record["standing"]["value"] != expected:
         raise LabError(f"{path.name}: standing {record['standing']['value']} "
                        f"!= rule {expected}")

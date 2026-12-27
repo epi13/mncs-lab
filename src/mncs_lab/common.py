@@ -65,7 +65,7 @@ def find_executor() -> str:
             return str(sibling)
     raise LabError(
         "no MNCS executor found: set MNCS_EXECUTOR, put mncs-executor on PATH "
-        "(python3 scripts/fetch_mncs_executor.py), or check out mncs-language "
+        "(see docs/TOOLCHAIN.md), or check out mncs-language "
         "next to mncs-lab and build it"
     )
 

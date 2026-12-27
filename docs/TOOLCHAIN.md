@@ -15,8 +15,7 @@ its own. Three identities (never conflate them):
    second executor binary.
 3. **Executor digest:**
    `sha256:4387bae352b68020a83edbbb312794522a76c9f618cc7548a8f68384c63ecb40`
-   (release bytes; verified before use by
-   `scripts/fetch_mncs_executor.py`).
+   (release bytes; verified before use against `docs/executor.sha256`).
 
 The CI build compiles Store's host-side artifact with a separate immutable
 Language source pin: `epi13/mncs-language@573c16a1c03c520be8700b04f861eeba82601988`.
@@ -29,13 +28,19 @@ its isolated Store before checking the existing sidecar. This verifies the
 current Store round-trip from exact record bytes without rewriting tracked
 records or depending on state left by a previous run.
 
+## Verify a release download
+
+From the Lab root, download the [Linux x86-64 executor](https://github.com/epi13/mncs-harness/releases/download/toolchain/mncs-executor-066897e/mncs-executor-linux-x86_64)
+as `mncs-executor`. Run `sha256sum --check docs/executor.sha256` before making
+it executable. Set `MNCS_EXECUTOR` to its absolute path.
+
 ## Executor resolution order
 
 1. `MNCS_EXECUTOR` environment variable (explicit file path).
 2. `mncs-executor` found on `PATH`.
 3. A sibling `mncs-language` checkout build
    (`../mncs-language/target/{release,debug}/mncs`, developers only).
-4. Otherwise fail closed pointing at `scripts/fetch_mncs_executor.py`.
+4. Otherwise fail closed with a link to this guide.
 
 The runner and the check boundary never download anything by themselves.
 

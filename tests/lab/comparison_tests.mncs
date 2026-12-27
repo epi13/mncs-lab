@@ -1,0 +1,54 @@
+mncs 0.18;
+
+module tests.lab.comparison_tests;
+
+use mncs.lab.comparison;
+use mncs.lab.outcome;
+use mncs.test.assertions;
+use mncs.test.suite;
+
+test identical_complete_returns_support() -> (result: TestResult) {
+    let d: [byte; 32] = [17; 32];
+    return from_assertion(equals_i64(0, standing_code(compare_case(2, [d,d])) as i64, 9401));
+}
+
+test last_byte_difference_contradicts() -> (result: TestResult) {
+    let d: [byte; 32] = [17; 32];
+    let other: [byte; 32] = replace(d, 31, 18);
+    return from_assertion(equals_i64(1, standing_code(compare_case(3, [d,d,other])) as i64, 9402));
+}
+
+test gaps_prevent_case_comparison() -> (result: TestResult) {
+    let d: [byte; 32] = [0; 32];
+    let other: [byte; 32] = [1; 32];
+    let gap: bool = standing_code(compare_case(3, [d,other,[]])) == 3;
+    let partial: bool = standing_code(compare_case(2, [d,[0]])) == 3;
+    let omitted: bool = standing_code(compare_case(3, [d,d])) == 3;
+    return from_assertion(equals_bool(true, gap && partial && omitted, 9403));
+}
+
+test no_vacuous_support() -> (result: TestResult) {
+    let d: [byte; 32] = [0; 32];
+    let none: bool = standing_code(compare_case(0, [])) == 3;
+    let single: bool = standing_code(compare_case(1, [d])) == 3;
+    return from_assertion(equals_bool(true, none && single && standing_code(conclusion(true,0,0,0,0)) == 3, 9404));
+}
+
+test integrity_precedes_interpretation() -> (result: TestResult) {
+    let invalid: bool = standing_code(conclusion(false,1,1,0,0)) == 2;
+    let uncertain: bool = standing_code(conclusion(true,1,0,1,1)) == 2;
+    return from_assertion(equals_bool(true, invalid && uncertain, 9405));
+}
+
+test contradiction_dominates_unknown_across_cases() -> (result: TestResult) {
+    let mixed: bool = standing_code(conclusion(true,1,1,0,3)) == 1;
+    let gap: bool = standing_code(conclusion(true,1,0,0,3)) == 3;
+    return from_assertion(equals_bool(true, mixed && gap && standing_code(conclusion(true,1,0,0,0)) == 0, 9406));
+}
+
+test batch_keeps_case_positions() -> (result: TestResult) {
+    let a: [byte; 32] = [7; 32];
+    let b: [byte; 32] = [8; 32];
+    let codes: [u64; up_to 32] = compare_batch(2, [[a,b],[a,a],[[],b]]);
+    return from_assertion(equals_bool(true, codes.len == 3 && codes[0] == 1 && codes[1] == 0 && codes[2] == 3, 9407));
+}

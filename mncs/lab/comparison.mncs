@@ -1,0 +1,49 @@
+mncs 0.18;
+
+// Each row is one case in declared variant order. Missing executions
+// occupy an empty slot. A partial row cannot establish disagreement
+// or agreement, even if two of its other observations differ.
+module mncs.lab.comparison;
+
+use mncs.lab.outcome;
+
+fn same_digest(left: [byte; up_to 32], right: [byte; up_to 32]) -> (result: bool) {
+    if left.len != 32 || right.len != 32 { return false; }
+    iterate i over left carrying equal: bool = true {
+        next equal = equal && left[i] == right[i];
+    }
+    return equal;
+}
+
+fn compare_case(expected: u64, digests: [[byte; up_to 32]; up_to 256]) -> (result: Standing) {
+    if expected < 2 || digests.len != expected { return Standing.UNKNOWN; }
+    let first: [byte; up_to 32] = digests[0];
+    iterate i over digests carrying complete: bool = true {
+        let item: [byte; up_to 32] = digests[i];
+        next complete = complete && item.len == 32;
+    }
+    if !complete { return Standing.UNKNOWN; }
+    iterate i over digests carrying agreed: bool = true {
+        next agreed = agreed && same_digest(first, digests[i]);
+    }
+    if agreed { return Standing.SUPPORTED; }
+    return Standing.CONTRADICTED;
+}
+
+// Variant integrity is a prerequisite for interpreting a tally.
+// The pinned outcome module owns precedence and the no-evidence rule.
+fn conclusion(integrity: bool, supported: u64, contradicted: u64, inconclusive: u64, unknown: u64) -> (result: Standing) {
+    if !integrity { return Standing.INCONCLUSIVE; }
+    return classify(supported, contradicted, inconclusive, unknown);
+}
+
+// Preserve case order so each decision can be joined to its original id.
+// A batch spans at most 32 cases and each case up to 256 variants.
+fn compare_batch(expected: u64, rows: [[[byte; up_to 32]; up_to 256]; up_to 32]) -> (result: [u64; up_to 32]) {
+    let empty: [u64; 32] = [3; 32];
+    iterate i over rows carrying codes: [u64; 32] = empty {
+        let decision: Standing = compare_case(expected, rows[i]);
+        next codes = replace(codes, i, standing_code(decision));
+    }
+    return codes[0..rows.len];
+}

@@ -1,17 +1,45 @@
 {
   "schema_version": "mncs-family.repository-manifest/v0alpha1",
   "repository": "mncs-lab",
-  "revision": 2,
+  "revision": 3,
   "manifest_location": "in-repository",
-  "authority": {"note": "Lab owns controlled experiment discipline over MNCS behavior (typed definitions, native comparison/outcome semantics, digest-pinned records, grounded pressures); it does not own parsing, execution orchestration, persistence authority, or language semantics."},
+  "authority": {
+    "note": "Lab owns controlled experiment discipline over MNCS behavior (typed definitions, native comparison/outcome semantics, digest-pinned records, grounded pressures); it does not own parsing, execution orchestration, persistence authority, or language semantics."
+  },
   "contracts": {
     "provides": [
-      {"contract": "experiment-discipline", "version": "0.1", "kind": "mncs-library", "stability": "experimental", "fingerprint_sources": ["mncs/lab/"]}
+      {
+        "contract": "experiment-discipline",
+        "version": "0.1",
+        "kind": "mncs-library",
+        "stability": "experimental",
+        "fingerprint_sources": [
+          "mncs/lab/"
+        ]
+      }
     ],
     "consumes": [],
-    "tests": [{"test": "lab-check", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["python3", "scripts/lab_check.py"], "timeout_seconds": 300}}]
-  }
-,
+    "tests": [
+      {"test": "lab-check", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["python3", "scripts/lab_check.py"], "timeout_seconds": 300}},
+      {"test": "comparison-tests", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "test", "tests/lab/comparison_tests.mncs", "--library", ".", "--library", "../mncs-test/native", "--library", "../mncs-stdlib/library", "--format", "json"], "timeout_seconds": 600}},
+      {"test": "outcome-tests", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "test", "tests/lab/outcome_tests.mncs", "--library", ".", "--library", "../mncs-test/native", "--library", "../mncs-stdlib/library", "--format", "json"], "timeout_seconds": 600}},
+      {"test": "session-tests", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "test", "tests/lab/session_tests.mncs", "--library", ".", "--library", "../mncs-test/native", "--library", "../mncs-stdlib/library", "--format", "json"], "timeout_seconds": 600}},
+      {"test": "variant-tests", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "test", "tests/lab/variant_tests.mncs", "--library", ".", "--library", "../mncs-test/native", "--library", "../mncs-stdlib/library", "--format", "json"], "timeout_seconds": 600}},
+      {"test": "outcome-mncs-portable-wasm-mvp", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "experiment", "run", "mncs/lab/outcome.mncs", "--backend", "mncs-portable-wasm-mvp", "--corpus", "corpora/lab-outcome-corpus.json", "--output-dir", "target/mncs-portable-wasm-mvp-outcome"], "timeout_seconds": 600}},
+      {"test": "outcome-mncs-research-bytecode", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "experiment", "run", "mncs/lab/outcome.mncs", "--backend", "mncs-research-bytecode", "--corpus", "corpora/lab-outcome-corpus.json", "--output-dir", "target/mncs-research-bytecode-outcome"], "timeout_seconds": 600}},
+      {"test": "outcome-mncs-cranelift", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "experiment", "run", "mncs/lab/outcome.mncs", "--backend", "mncs-cranelift", "--corpus", "corpora/lab-outcome-corpus.json", "--output-dir", "target/mncs-cranelift-outcome"], "timeout_seconds": 600}},
+      {"test": "variant-mncs-portable-wasm-mvp", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "experiment", "run", "mncs/lab/variants.mncs", "--backend", "mncs-portable-wasm-mvp", "--corpus", "corpora/lab-variant-corpus.json", "--output-dir", "target/mncs-portable-wasm-mvp-variant"], "timeout_seconds": 600}},
+      {"test": "variant-mncs-research-bytecode", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "experiment", "run", "mncs/lab/variants.mncs", "--backend", "mncs-research-bytecode", "--corpus", "corpora/lab-variant-corpus.json", "--output-dir", "target/mncs-research-bytecode-variant"], "timeout_seconds": 600}},
+      {"test": "variant-mncs-cranelift", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "experiment", "run", "mncs/lab/variants.mncs", "--backend", "mncs-cranelift", "--corpus", "corpora/lab-variant-corpus.json", "--output-dir", "target/mncs-cranelift-variant"], "timeout_seconds": 600}},
+      {"test": "session-mncs-portable-wasm-mvp", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "experiment", "run", "mncs/lab/session.mncs", "--backend", "mncs-portable-wasm-mvp", "--corpus", "corpora/lab-session-corpus.json", "--output-dir", "target/mncs-portable-wasm-mvp-session"], "timeout_seconds": 600}},
+      {"test": "session-mncs-research-bytecode", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "experiment", "run", "mncs/lab/session.mncs", "--backend", "mncs-research-bytecode", "--corpus", "corpora/lab-session-corpus.json", "--output-dir", "target/mncs-research-bytecode-session"], "timeout_seconds": 600}},
+      {"test": "session-mncs-cranelift", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "experiment", "run", "mncs/lab/session.mncs", "--backend", "mncs-cranelift", "--corpus", "corpora/lab-session-corpus.json", "--output-dir", "target/mncs-cranelift-session"], "timeout_seconds": 600}}
+    ]
+  },
   "projection_inventory": ".mncs/projections.json",
-  "structure_profile": {"repository": "machine-native-complexity-development-specification", "path": "profiles/semantic-project.json", "identity": "sha256:259e41ea542e7a1400f1471b0316de4fafc888d6f953c8e91165ff2cfe1e78cb"}
+  "structure_profile": {
+    "repository": "machine-native-complexity-development-specification",
+    "path": "profiles/semantic-project.json",
+    "identity": "sha256:259e41ea542e7a1400f1471b0316de4fafc888d6f953c8e91165ff2cfe1e78cb"
+  }
 }

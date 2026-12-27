@@ -23,7 +23,9 @@ import tempfile
 from pathlib import Path
 
 from .common import (
+    CODE_STANDINGS,
     REPO,
+    STANDING_CODES,
     LabError,
     canonical_bytes,
     digest_bytes,
@@ -135,49 +137,69 @@ def finite_arg(module: str, enum: str, variant: str, discriminant: int) -> dict:
         "discriminant": discriminant}}
 
 
+def _comparison(function: str, args: list) -> dict:
+    """Transport typed arguments and require a single returned value."""
+    with tempfile.TemporaryDirectory(prefix="lab-comparison-") as temp:
+        path = Path(temp) / "args.json"
+        path.write_bytes(canonical_bytes(args))
+        result = run([find_executor(), "call", str(REPO / "mncs/lab/comparison.mncs"),
+                      "--module", "mncs.lab.comparison", "--function", function,
+                      "--args", str(path), "--library", str(REPO),
+                      "--step-budget", "1000000"])
+    if result.returncode:
+        raise LabError(f"{function} failed: {result.stderr[-1000:]}")
+    try:
+        doc = json.loads(result.stdout)
+        call = doc["call"]
+        value, = call["returned"]
+        if doc["status"] == call["status"] == "returned":
+            return value
+    except (KeyError, TypeError, ValueError) as exc:
+        raise LabError(f"{function}: invalid native result") from exc
+    raise LabError(f"{function}: unexpected native result")
+
+
+def standing_for_tally(tally: dict, integrity_ok: bool = True) -> str:
+    counts = [int_arg(tally.get(k, 0)) for k in
+              ("supported", "contradicted", "inconclusive", "unknown")]
+    result = _comparison("conclusion", [{"boolean": {"value": integrity_ok}}, *counts])
+    for name, code in STANDING_CODES.items():
+        if result == finite_arg("mncs.lab.outcome", "Standing", name, code):
+            return name
+    raise LabError("unexpected standing identity")
+
+
 def analyze_agreement(per_kernel_cases: dict, variant_ids: list) -> dict:
-    """Pure comparison of executed observations.
-
-    Returns agreement lists plus the tally. Disagreement (same case,
-    different returned bytes) contradicts; a case unexecuted on any
-    variant is unknown; anything else agreed supports. Pure so the
-    negative and unknown paths stay unit-testable without an executor.
-    """
-    agreements: list[str] = []
-    disagreements: list[str] = []
-    unknowns: list[str] = []
+    """Align named cases, preserving an empty slot for each missing result."""
+    if len(set(variant_ids)) != len(variant_ids):
+        raise LabError("duplicate variant id")
+    groups = {"SUPPORTED": [], "CONTRADICTED": [], "UNKNOWN": []}
     for module, by_variant in per_kernel_cases.items():
-        case_ids = set()
-        for detail in by_variant.values():
-            case_ids.update(detail)
-        for cid in sorted(case_ids):
-            per_variant = {v: by_variant[v].get(cid) for v in variant_ids}
-            if any(o is None or not o["executed"] for o in per_variant.values()):
-                unknowns.append(f"{module}::{cid}")
-            elif len({o["returned_digest"] for o in per_variant.values()}) == 1:
-                agreements.append(f"{module}::{cid}")
-            else:
-                disagreements.append(f"{module}::{cid}")
+        case_ids = sorted({cid for v in variant_ids for cid in by_variant.get(v, {})})
+        for start in range(0, len(case_ids), 32):
+            batch = case_ids[start:start + 32]
+            rows = []
+            for cid in batch:
+                slots = []
+                for variant in variant_ids:
+                    obs = by_variant.get(variant, {}).get(cid)
+                    digest = b""
+                    if obs and obs["executed"]:
+                        digest = bytes.fromhex(obs["returned_digest"].removeprefix("sha256:"))
+                    slots.append({"sequence": {"values": [{"byte": {"value": b}} for b in digest]}})
+                rows.append({"sequence": {"values": slots}})
+            decisions = _comparison("compare_batch", [
+                int_arg(len(variant_ids)), {"sequence": {"values": rows}}])
+            codes = decisions["sequence"]["values"]
+            for cid, code in zip(batch, codes, strict=True):
+                groups[CODE_STANDINGS[code["integer"]["value"]]].append(f"{module}::{cid}")
     return {
-        "compared": len(agreements) + len(disagreements) + len(unknowns),
-        "agreements": agreements,
-        "disagreements": disagreements,
-        "unknowns": unknowns,
-        "tally": {
-            "supported": len(agreements),
-            "contradicted": len(disagreements),
-            "inconclusive": 0,
-            "unknown": len(unknowns),
-        },
+        "compared": sum(map(len, groups.values())),
+        "agreements": groups["SUPPORTED"],
+        "disagreements": groups["CONTRADICTED"],
+        "unknowns": groups["UNKNOWN"],
+        "tally": {k.lower(): len(groups.get(k, [])) for k in STANDING_CODES},
     }
-
-
-def standing_for_tally(tally: dict) -> str:
-    if tally.get("contradicted", 0) > 0:
-        return "CONTRADICTED"
-    if tally.get("unknown", 0) > 0:
-        return "UNKNOWN"
-    return "SUPPORTED"
 
 
 def run_witness(executor: str, source: Path, backend: str, corpus_doc: dict,
@@ -224,6 +246,10 @@ def execute(definition_path: Path, *, records_dir: Path,
                 result = run_corpus(executor, sources[module], backend, corpus,
                                     workdir / f"{variant['id']}-{module}")
                 cases = {c.get("case_id"): c for c in result.get("cases", [])}
+                expected_ids = [c["id"] for c in json.loads(corpus.read_bytes())["cases"]]
+                if (len(cases) != len(result["cases"]) or len(cases) != len(expected_ids)
+                        or set(cases) != set(expected_ids)):
+                    raise LabError(f"{module}: incomplete or duplicate case inventory")
                 detail = {cid: observe_case(c) for cid, c in cases.items()}
                 unmet = sorted(cid for cid, o in detail.items() if not o["met"])
                 unexecuted = sorted(cid for cid, o in detail.items() if not o["executed"])
@@ -278,8 +304,7 @@ def execute(definition_path: Path, *, records_dir: Path,
         # Standing witness: mncs.lab.outcome classifies the observed tally;
         # the recorded conclusion must match MNCS, else fail closed.
         outcome_source = sources["mncs.lab.outcome"]
-        standing_index = {"SUPPORTED": 0, "CONTRADICTED": 1,
-                          "INCONCLUSIVE": 2, "UNKNOWN": 3}[standing]
+        standing_index = STANDING_CODES[standing]
         corpus_doc = witness_corpus(
             "mncs.lab.outcome", "classify",
             [int_arg(tally["supported"]), int_arg(tally["contradicted"]),
