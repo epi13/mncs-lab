@@ -80,20 +80,19 @@ def execute(definition_path: Path, *, records_dir: Path,
             },
         }
         (workdir / "run.json").write_bytes(json.dumps(request).encode("utf-8"))
+        output = workdir / "output"
+        output.mkdir()
         executed = subprocess.run(
-            [application_cli(), "run-app", str(REPO / "applications/experiment.json"),
+            [application_cli(), "run-app", str(REPO / "applications/export.json"),
              "--grant-structured", "records", "--grant-process", f"executor={executor}",
+             "--grant-fs", f"output={output}",
              "--grant-fs", f"sources={REPO / 'mncs/lab'}",
              "--grant-fs", f"fixtures={REPO / 'corpora'}",
              "--step-budget", "128000000", "--", executor, "run.json", "report.json", "record.json"],
             cwd=workdir, capture_output=True, text=True, timeout=1200, check=False)
         if executed.returncode:
             raise LabError(f"native experiment failed: {executed.stderr[-1500:]}")
-        report = json.loads((workdir / "report.json").read_bytes())
-        if report.get("schema_version") != "mncs-lab.evidence/1":
-            raise LabError("unexpected evidence schema")
-        compact = report["evidence"]
-        exp_id = compact["record"]
+        exp_id = json.loads((output / "observations.json").read_bytes())["record"]
 
         records_dir.mkdir(parents=True, exist_ok=True)
         record_path = records_dir / f"{exp_id}.json"
@@ -101,8 +100,7 @@ def execute(definition_path: Path, *, records_dir: Path,
 
         exp_evidence = evidence_dir / exp_id
         exp_evidence.mkdir(parents=True, exist_ok=True)
-        (exp_evidence / "observations.json").write_text(
-            json.dumps(compact, indent=1) + "\n", encoding="utf-8")
+        shutil.copyfile(output / "observations.json", exp_evidence / "observations.json")
 
     if persist:
         from .store_link import publish_record

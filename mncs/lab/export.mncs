@@ -1,0 +1,59 @@
+mncs 0.19;
+
+module mncs.lab.export;
+
+use mncs.lab.experiment as experiment;
+use mncs.lab.evidence as evidence;
+use mncs.std.application.v1 as app;
+
+record Compact { evidence: Evidence }
+
+// Preserve the unversioned observations document. Structured writes would
+// add a schema field, so write its native encoding into a fresh directory.
+fn save(pages: [[byte; up_to 4096]; up_to 1024]) -> (result: bool)
+    capability output
+    effect fs_write authorized_by output
+{
+    if pages.len == 0 { return false; }
+    let index: u64 = fs_create_file([111,98,115,101,114,118,97,116,105,111,110,115,46,106,115,111,110], []);
+    iterate i over pages carrying total: u64 = 0 {
+        let page: [byte; up_to 4096] = pages[i];
+        iterate j up_to 64 carrying written: u64 = 0 {
+            let at: u64 = j * 64;
+            if at < page.len {
+                let left: u64 = page.len - at;
+                let n: u64 = select(left < 64, left, 64);
+                let buf: [byte; 64] = copy_span([0; 64], 0, page, at, n);
+                if fs_append_bytes_at(index, buf[0..n]) != n { return false; }
+            }
+            next written = written + 1;
+        }
+        next total = total + page.len;
+    }
+    return total > 0 && fs_append_bytes_at(index, [10]) == 1;
+}
+
+fn main(context: ApplicationContext) -> (result: ApplicationExit)
+    capability output
+    capability sources
+    capability fixtures
+    capability executor
+    capability records
+    effect fs_list authorized_by fixtures
+    effect fs_read authorized_by fixtures
+    effect fs_list authorized_by sources
+    effect fs_read authorized_by sources
+    effect process_run authorized_by executor
+    effect structured_read authorized_by records
+    effect structured_write authorized_by records
+    effect sha256_digest authorized_by records
+    effect fs_list authorized_by output
+    effect fs_write authorized_by output
+{
+    if context.argv_count != 4 || fs_list_count() != 0 { return app.failure([101,120,112,101,99,116,101,100,32,102,111,117,114,32,97,114,103,117,109,101,110,116,115,32,97,110,100,32,101,109,112,116,121,32,111,117,116,112,117,116,32,100,105,114,101,99,116,111,114,121], 2); }
+    let executed: ApplicationExit = experiment.main(context);
+    if executed.exit_code != 0 { return executed; }
+    let report: Compact = structured_project(context.argv[2], [109,110,99,115,45,108,97,98,46,101,118,105,100,101,110,99,101,47,49], [123,125]);
+    if !save(structured_encode(report.evidence)) { return app.failure([99,97,110,110,111,116,32,101,120,112,111,114,116,32,111,98,115,101,114,118,97,116,105,111,110,115], 1); }
+    return app.success(report.evidence.record);
+}
