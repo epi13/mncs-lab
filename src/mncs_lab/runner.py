@@ -85,7 +85,7 @@ def execute(definition_path: Path, *, records_dir: Path,
              "--grant-structured", "records", "--grant-process", f"executor={executor}",
              "--grant-fs", f"sources={REPO / 'mncs/lab'}",
              "--grant-fs", f"fixtures={REPO / 'corpora'}",
-             "--step-budget", "128000000", "--", executor, "run.json", "report.json"],
+             "--step-budget", "128000000", "--", executor, "run.json", "report.json", "record.json"],
             cwd=workdir, capture_output=True, text=True, timeout=1200, check=False)
         if executed.returncode:
             raise LabError(f"native experiment failed: {executed.stderr[-1500:]}")
@@ -94,11 +94,10 @@ def execute(definition_path: Path, *, records_dir: Path,
             raise LabError("unexpected evidence schema")
         compact = report["evidence"]
         exp_id = compact["record"]
-        record = json.loads("".join(report["payload"]))
 
         records_dir.mkdir(parents=True, exist_ok=True)
         record_path = records_dir / f"{exp_id}.json"
-        record_path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+        shutil.copyfile(workdir / "record.json", record_path)
 
         exp_evidence = evidence_dir / exp_id
         exp_evidence.mkdir(parents=True, exist_ok=True)

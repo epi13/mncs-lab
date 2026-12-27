@@ -261,7 +261,12 @@ backend on standard input and checks the results against that snapshot.
 
 The native application passes observations,
 agreement and witnesses to the record assembler in memory. Only a
-successful experiment produces a report.
+successful experiment produces a report. An optional fourth argument
+names a separate record file. MNCS publishes the sealed JSON payload
+directly with `structured_publish` after validating the witnesses. Use
+distinct relative paths in a fresh staging directory and consume both
+files only after a successful exit. The launcher copies the published
+record unchanged into the catalog.
 
 The standalone schedule application also accepts ordered variants and
 kernel tasks in a `mncs-lab.schedule/1` file.
@@ -380,7 +385,7 @@ family-wide declarations in the Commons exchange:
 ## What host code remains and why
 
 Python still resolves tools and Git checkouts, supplies run metadata,
-writes the returned reports, and calls the embedded
+copies the native record, writes the compact evidence, and calls the embedded
 Store for durable writes and reads. The suite and corpus launchers run
 their executors through explicit MNCS process grants. Record queries,
 assembly, observation admission, and Store readback checks run in MNCS.
