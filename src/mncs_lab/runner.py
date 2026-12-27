@@ -27,14 +27,11 @@ from .common import (
     REPO,
     LabError,
     application_cli,
-    digest_document,
     find_executor,
     git_head,
     library_path,
     run,
 )
-
-RECORD_SCHEMA = "mncs-lab.experiment-record/1"
 
 
 def load_definition(path: Path) -> dict:
@@ -212,7 +209,6 @@ def execute(definition_path: Path, *, records_dir: Path,
         # Standing witness: mncs.lab.outcome classifies the observed tally;
         # the recorded conclusion must match MNCS, else fail closed.
         outcome_source = sources["mncs.lab.outcome"]
-        standing_index = analysis["code"]
         standing_witness = run_witness(executor, outcome_source, baseline["backend"],
                                        workdir / "standing", "standing", "analysis.json")
         if not standing_witness["met"]:
@@ -220,13 +216,13 @@ def execute(definition_path: Path, *, records_dir: Path,
                 f"standing witness rejected: tally {tally} did not classify "
                 f"as {standing} in MNCS")
 
-        record = {
-            "schema_version": RECORD_SCHEMA,
-            "id": exp_id,
-            "definition_digest": digest_document(definition),
+        bundle = {
+            "definition": definition,
+            "analysis": analysis,
+            "observations": observations,
+            "integrity_witnesses": integrity_witnesses,
+            "standing_witness": standing_witness,
             "executed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            "question": definition["question"],
-            "hypothesis": definition["hypothesis"],
             "toolchain": {
                 "executor": executor,
                 "executor_version": (version.stdout.strip() or version.stderr.strip()),
@@ -234,29 +230,13 @@ def execute(definition_path: Path, *, records_dir: Path,
                 "lab_revision": git_head(REPO),
                 "library_path": library_path(),
             },
-            "subjects": definition["subjects"],
-            "variants": variants,
-            "controls": definition["controls"],
-            "observations": observations,
-            "variant_integrity": {"ok": True, "witnesses": integrity_witnesses},
-            "agreement": {key: analysis[key] for key in
-                          ("compared", "agreements", "disagreements", "unknowns")},
-            "tally": tally,
-            "standing": {
-                "value": standing,
-                "code": standing_index,
-                "witness": standing_witness,
-            },
-            "conclusion": definition["evaluation_rule"],
-            "pressures": definition.get("pressures", []),
-            "evidence": [f"evidence/{exp_id}/observations.json"],
         }
-        draft = workdir / "draft"
-        draft.mkdir()
-        (draft / "record.json").write_bytes(json.dumps(record).encode("utf-8"))
+        inputs = workdir / "inputs"
+        inputs.mkdir()
+        (inputs / "bundle.json").write_bytes(json.dumps(bundle).encode("utf-8"))
         sealed = subprocess.run(
             [application_cli(), "run-app", str(REPO / "applications/evidence.json"),
-             "--grant-structured", "records", "--grant-fs", "catalog=draft",
+             "--grant-structured", "records", "--grant-fs", "catalog=inputs",
              "--step-budget", "60000000", "--", "report.json"],
             cwd=workdir, capture_output=True, text=True, timeout=600, check=False)
         if sealed.returncode:
@@ -265,7 +245,7 @@ def execute(definition_path: Path, *, records_dir: Path,
         if report.get("schema_version") != "mncs-lab.evidence/1":
             raise LabError("unexpected evidence schema")
         compact = report["evidence"]
-        record["record_digest"] = compact["record_digest"]
+        record = json.loads("".join(report["payload"]))
 
         records_dir.mkdir(parents=True, exist_ok=True)
         record_path = records_dir / f"{exp_id}.json"

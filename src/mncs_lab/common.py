@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -22,19 +20,6 @@ def application_cli() -> str:
     if cli:
         return str(Path(cli).resolve()) if os.path.dirname(cli) else cli
     return str(REPO.parent / "mncs-language/target/release/mncs")
-
-
-def digest_document(document: dict) -> str:
-    """Send one document to the profile 0.19 seal application."""
-    with tempfile.TemporaryDirectory(prefix="lab-seal-") as directory:
-        (Path(directory) / "record.json").write_bytes(json.dumps(document).encode("utf-8"))
-        result = run([application_cli(), "run-app", str(REPO / "applications/seal.json"),
-                      "--grant-structured", "records", "--grant-fs", f"catalog={directory}",
-                      "--step-budget", "60000000", "--", "json"])
-    digest = result.stdout
-    if result.returncode or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
-        raise LabError(f"native document digest failed: {result.stderr[-1000:]}")
-    return "sha256:" + digest
 
 
 def find_executor() -> str:

@@ -116,7 +116,7 @@ proof-aware introspection, pressure. Against today's architecture:
 ```text
 .
 ├── mncs/lab/                  # MNCS-native semantics (the canonical Lab)
-│   ├── evidence.mncs          # seal a draft and project its observation summary
+│   ├── evidence.mncs          # assemble and seal the record and observation summary
 │   ├── witness.mncs           # canonical executor inputs for both witness kinds
 │   ├── preflight.mncs         # definition, checkout and source admission
 │   ├── audit.mncs             # record integrity and file references
@@ -228,12 +228,16 @@ both digests with the ones recorded in LAB-EXP-001.
 
 ## Compact evidence
 
-The evidence application reads one record draft from the catalog grant.
-It computes the record digest over the complete draft except for the
-top-level digest field. It also produces the observation summary from
-those same bytes. The summary omits backend and unexecuted case details,
-which remain covered by the digest in the full record. The runner writes
-the returned evidence object to the experiment’s observations file.
+The evidence application reads a single execution bundle from the catalog
+grant (up to 65,408 bytes). It combines the definition, analysis, observations,
+witnesses, timestamp and toolchain metadata into an experiment record.
+The definition digest includes extension fields. Absent pressures become
+an empty list in the record. The application verifies the witness count,
+agreement tally and standing before writing the record and summary together.
+
+The summary omits backend and unexecuted case details. The record digest
+covers both. The runner writes the two returned objects to their respective
+record and evidence files.
 
 ## Experiment audit
 
