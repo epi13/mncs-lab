@@ -2,6 +2,7 @@ mncs 0.19;
 
 module tests.lab.query_tests;
 
+use mncs.lab.execute as execute;
 use mncs.lab.query as query;
 use mncs.lab.corpus as corpus;
 use mncs.lab.observation as observation;
@@ -18,27 +19,27 @@ test exclude_sidecars_and_nested_paths() -> (result: TestResult) {
     return from_assertion(equals_bool(true, record_ok && !sidecar && !nested && !query.is_record([]), 9501));
 }
 
-fn sample(value: [byte; up_to 32]) -> (result: Report) {
+fn sample(value: [byte; up_to 32]) -> (result: query.Report) {
     let subject: Subject = Subject { repo: [109,110,99,115,45,108,97,98], subject_name: [109,110,99,115,46,108,97,98,46,111,117,116,99,111,109,101], source: [], revision: [], source_digest: [] };
-    return Report { id: [76,65,66,45,69,88,80,45,57,57,57], question: [81], standing: Status { value: value }, subjects: [subject], pressures: [[112]], agreement: Agreement { disagreements: [[109,58,58,99]] } };
+    return query.Report { id: [76,65,66,45,69,88,80,45,57,57,57], question: [81], standing: Status { value: value }, subjects: [subject], pressures: [[112]], agreement: Agreement { disagreements: [[109,58,58,99]] } };
 }
 
 test preserve_negative_case_ids() -> (result: TestResult) {
-    let report: Report = sample([67,79,78,84,82,65,68,73,67,84,69,68]);
+    let report: query.Report = sample([67,79,78,84,82,65,68,73,67,84,69,68]);
     let row: ByteWriter = query.project(out.open(), report, [110,101,103,97,116,105,118,101,115], []);
     let ok: bool = query.equal(out.finish(row), [76,65,66,45,69,88,80,45,57,57,57,32,91,67,79,78,84,82,65,68,73,67,84,69,68,93,32,81,10,32,32,99,111,110,116,114,97,100,105,99,116,101,100,58,32,109,58,58,99,10]);
     return from_assertion(equals_bool(true, row.ok && ok, 9502));
 }
 
 test unknown_is_inconclusive_but_never_negative() -> (result: TestResult) {
-    let report: Report = sample([85,78,75,78,79,87,78]);
+    let report: query.Report = sample([85,78,75,78,79,87,78]);
     let absent: ByteWriter = query.project(out.open(), report, [110,101,103,97,116,105,118,101,115], []);
     let row: ByteWriter = query.project(out.open(), report, [105,110,99,111,110,99,108,117,115,105,118,101], []);
     return from_assertion(equals_bool(true, absent.len == 0 && query.equal(out.finish(row), [76,65,66,45,69,88,80,45,57,57,57,32,91,85,78,75,78,79,87,78,93,32,81,10]), 9503));
 }
 
 test exact_subject_fragment_and_pressure() -> (result: TestResult) {
-    let report: Report = sample([83,85,80,80,79,82,84,69,68]);
+    let report: query.Report = sample([83,85,80,80,79,82,84,69,68]);
     let hit: bool = query.has_subject(report.subjects, [108,97,98,46,111,117,116]);
     let miss: bool = query.has_subject(report.subjects, [76,65,66]);
     let row: ByteWriter = query.project(out.open(), report, [112,114,101,115,115,117,114,101,115], []);
@@ -164,4 +165,26 @@ test store_readback_compares_every_page() -> (result: TestResult) {
     let changed: bool = replay.equal_pages(original, [replace(full, 4095, 99), [98]]);
     let suffix: bool = replay.equal_pages(original, [full, [98,32]]);
     return from_assertion(equals_bool(true, replay.equal_pages(original, original) && !changed && !suffix, 9527));
+}
+
+test captured_cases_cross_page_boundaries() -> (result: TestResult) {
+    let marker: [byte; 11] = [10,32,32,34,99,97,115,101,115,34,58];
+    iterate i over marker carrying ok: bool = true {
+        let first: [byte; up_to 4096] = marker[0..i + 1];
+        let second: [byte; up_to 4096] = marker[i + 1..11];
+        next ok = ok && execute.locate(first, second) == 0;
+    }
+    let nested: [byte; up_to 4096] = [10,32,32,32,32,34,99,97,115,101,115,34,58];
+    let refused: bool = execute.locate(nested, []) == nested.len && execute.trailer([marker]).len == 0;
+    return from_assertion(equals_bool(true, ok && refused, 9528));
+}
+
+test capture_requires_a_pinned_result_header_and_top_level_cases() -> (result: TestResult) {
+    let first: [byte; up_to 4096] = [123,10,32,32,34,115,99,104,101,109,97,95,118,101,114,115,105,111,110,34,58,32,34,48,46,49,34,44,10,32,32,34,99,111,110,116,114,97,99,116,95,105,100,34,58,32,34,109,110,99,115,58,108,97,110,103,117,97,103,101,58,101,120,112,101,114,105,109,101,110,116,45,114,101,115,117,108,116,58,48,46,49,34,44];
+    let prefix: [byte; up_to 4096] = [10,32,32,34,99,97];
+    let suffix: [byte; up_to 4096] = [115,101,115,34,58,91,93,44,34,115,116,97,116,117,115,34,58,34,80,65,83,83,34,125];
+    let parts: [[byte; up_to 4096]; up_to 1024] = execute.trailer([first, prefix, suffix]);
+    let intact: bool = parts.len == 3 && parts[0] == [123] && parts[1] == prefix && parts[2] == suffix;
+    let missing: bool = execute.trailer([first]).len == 0 && execute.trailer([]).len == 0;
+    return from_assertion(equals_bool(true, intact && missing, 9529));
 }

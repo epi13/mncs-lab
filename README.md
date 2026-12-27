@@ -130,6 +130,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── outcome.mncs           # hypothesis-standing algebra
 │   ├── variants.mncs          # controlled-comparison (variant integrity)
 │   ├── query.mncs             # bounded record and pressure queries
+│   ├── execute.mncs           # launch and capture pinned corpus runs
 │   ├── observation.mncs       # case admission and return digests
 │   ├── replay.mncs            # Store binding and replay isolation
 │   ├── publication.mncs       # Store payload and descriptor encoding
@@ -138,7 +139,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 27 application tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 29 application tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -202,7 +203,15 @@ Incomplete rows and empty tallies are UNKNOWN. A disagreement in a complete
 row contradicts the hypothesis even if other rows are incomplete. Invalid
 variant integrity makes the tally inconclusive. The native observation application
 reads the declared corpus and the schema, status and cases from the executor
-result. The transport omits embedded backend artifacts from this view.
+result. The native execution application launches each subject or witness
+through the Linux user systemd process provider. It accepts a successful
+exit within five minutes and a complete stdout capture of at most 4 MiB.
+The pinned 0.1 executor emits two-space-indented JSON. The reader checks
+its header and decodes the top-level cases and status from that capture,
+skipping the embedded backend artifact whose hex string can exceed 1 MiB.
+An unexpected header or missing case section fails the run. For an existing
+result within the structured reader’s limits, the observation application
+also accepts the complete file directly.
 The observer accepts up to 256 cases with nonempty IDs of at most 256 bytes. A failed run, unmet
 expectation, empty inventory, duplicate, missing or unexpected case stops
 admission. The summary contains the execution flag and canonical digest
@@ -328,11 +337,11 @@ family-wide declarations in the Commons exchange:
 
 ## What host code remains and why
 
-`src/mncs_lab/` and `scripts/` own process/filesystem effects only:
-locating the executor, invoking it, reading Git state,
-writing records and Store publication. The query applications run directly through MNCS. Semantics
-(combination order, controlled pairs, lifecycle, classification) live in
-MNCS and are proven by Test; the host never reimplements them.
+Python still resolves tools and Git checkouts, schedules the experiment
+steps, transfers files between native applications, and calls the embedded
+Store for durable writes and reads. The suite and corpus launchers run
+their executors through explicit MNCS process grants. Record queries,
+assembly, observation admission, and Store readback checks run in MNCS.
 
 ## License
 

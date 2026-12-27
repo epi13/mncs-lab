@@ -19,6 +19,7 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -69,34 +70,22 @@ def load_definition(path: Path) -> dict:
 
 def run_corpus(executor: str, source: Path, backend: str, corpus: Path,
                out_dir: Path, *, subject: tuple[str, str] | None = None) -> dict:
-    completed = run([executor, "experiment", "run", str(source),
-                     "--backend", backend, "--corpus", str(corpus),
-                     "--output-dir", str(out_dir)])
-    result_file = out_dir / "result.json"
-    if completed.returncode != 0 or not result_file.is_file():
-        raise LabError(
-            f"experiment run failed for {source.name}/{backend}:\n"
-            f"{completed.stderr[-2000:]}"
-        )
-    labels = (subject[0], backend, subject[1]) if subject else ()
-    return read_observations(corpus, out_dir, labels)
-
-
-def read_observations(corpus: Path, out_dir: Path, labels: tuple[str, ...] = ()) -> dict:
-    """Transport case data without the potentially oversized artifact.bytes_hex."""
-    report = json.loads((out_dir / "result.json").read_bytes())
-    result = {key: report[key] for key in ("schema_version", "status", "cases")}
-    (out_dir / "case-report.json").write_text(json.dumps(result), encoding="utf-8")
+    program = shutil.which(executor)
+    if not program:
+        raise LabError(f"executor unavailable: {executor}")
+    program = str(Path(program).absolute())
+    out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "expected.json").write_bytes(corpus.read_bytes())
     completed = subprocess.run(
-        [application_cli(), "run-app", str(REPO / "applications/observation.json"),
-         "--grant-structured", "records", "--step-budget", "60000000", "--",
-         "expected.json", "case-report.json", "observations.json", *labels],
+        [application_cli(), "run-app", str(REPO / "applications/execute.json"),
+         "--grant-structured", "records", "--grant-process", f"executor={program}",
+         "--step-budget", "60000000", "--", program, str(source), backend,
+         "expected.json", "observations.json", *(subject or ())],
         cwd=out_dir, capture_output=True, text=True, check=False, timeout=600)
     if completed.returncode:
         raise LabError(f"{corpus.name}: observation refused: {completed.stderr[-1500:]}")
     summary = json.loads((out_dir / "observations.json").read_bytes())
-    schema = "mncs-lab.admitted-run/1" if labels else "mncs-lab.observations/1"
+    schema = "mncs-lab.admitted-run/1" if subject else "mncs-lab.observations/1"
     if summary.get("schema_version") != schema:
         raise LabError("unexpected observation schema")
     return summary

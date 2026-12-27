@@ -1,0 +1,85 @@
+mncs 0.19;
+
+module mncs.lab.execute;
+
+use mncs.lab.observation as observation;
+use mncs.lab.query as query;
+use mncs.std.application.v1 as app;
+use mncs.std.process.v1 as proc;
+use mncs.test.execution_requests as docs;
+
+// The pinned executor prints the result object with two-space indentation.
+// The embedded artifact can exceed the structured reader's string bound.
+// Match the top-level cases member only, including across capture pages.
+fn across(page: [byte; up_to 4096], following: [byte; up_to 4096], pos: u64) -> (result: byte) {
+    if pos < page.len { return page[pos]; }
+    return following[pos - page.len];
+}
+
+fn locate(page: [byte; up_to 4096], following: [byte; up_to 4096]) -> (result: u64) {
+    let marker: [byte; 11] = [10,32,32,34,99,97,115,101,115,34,58];
+    iterate i over page carrying offset: u64 = page.len {
+        if page[i] == 10 && i + marker.len <= page.len + following.len {
+            iterate j over marker carrying same: bool = true {
+                next same = same && across(page, following, i + j) == marker[j];
+            }
+            if same { return i; }
+        }
+        next offset = offset;
+    }
+    return offset;
+}
+
+fn trailer(pages: [[byte; up_to 4096]; up_to 1024]) -> (result: [[byte; up_to 4096]; up_to 1024]) {
+    let header: [byte; up_to 128] = [123,10,32,32,34,115,99,104,101,109,97,95,118,101,114,115,105,111,110,34,58,32,34,48,46,49,34,44,10,32,32,34,99,111,110,116,114,97,99,116,95,105,100,34,58,32,34,109,110,99,115,58,108,97,110,103,117,97,103,101,58,101,120,112,101,114,105,109,101,110,116,45,114,101,115,117,108,116,58,48,46,49,34,44];
+    if pages.len == 0 { return []; }
+    if pages[0].len < header.len { return []; }
+    if !query.equal(pages[0][0..header.len], header) { return []; }
+    iterate i over pages carrying following: [byte; up_to 4096] = [] {
+        let index: u64 = pages.len - 1 - i;
+        let page: [byte; up_to 4096] = pages[index];
+        let offset: u64 = locate(page, following);
+        if offset < page.len {
+            if i > 1022 { return []; }
+            let first: Document = docs.put(docs.put(docs.start(), [123]), page[offset..page.len]);
+            let doc: Document = docs.append(first, pages[index + 1..pages.len]);
+            return doc.parts[0..doc.count];
+        }
+        next following = page;
+    }
+    return [];
+}
+
+fn main(context: ApplicationContext) -> (result: ApplicationExit)
+    capability executor
+    capability records
+    effect process_run authorized_by executor
+    effect structured_read authorized_by records
+    effect structured_write authorized_by records
+    effect sha256_digest authorized_by records
+{
+    if context.argv_count != 5 && context.argv_count != 7 { return app.failure([101,120,112,101,99,116,101,100,32,101,120,101,99,117,116,111,114,44,32,115,111,117,114,99,101,44,32,98,97,99,107,101,110,100,44,32,99,111,114,112,117,115,44,32,114,101,112,111,114,116,32,97,110,100,32,111,112,116,105,111,110,97,108,32,118,97,114,105,97,110,116,32,97,110,100,32,107,101,114,110,101,108], 2); }
+    let corpus: Corpus = structured_read(context.argv[3], [48,46,49]);
+    let limits: ProcessResourceEnvelope = ProcessResourceEnvelope {
+        memory_high_bytes: 0, memory_max_bytes: 0, swap_max_bytes: 0, has_swap_max: false, process_max: 0
+    };
+    let request: ProcessRequest = ProcessRequest {
+        program: context.argv[0], current_dir: context.current_dir,
+        argv: [[101,120,112,101,114,105,109,101,110,116], [114,117,110], context.argv[1], [45,45,98,97,99,107,101,110,100], context.argv[2],
+               [45,45,99,111,114,112,117,115], context.argv[3], [45,45,111,117,116,112,117,116,45,100,105,114], [97,114,116,105,102,97,99,116,115]], argv_count: 9,
+        environment: [], environment_count: 0, resources: limits,
+        stdin: [], stdin_chunks: [], stdin_chunk_count: 0,
+        stdout_limit: 4194304, stderr_limit: 4096, deadline_ms: 300000
+    };
+    let capture: ProcessCapture = process_run(request);
+    if !capture.success || !capture.has_exit_code || capture.exit_code != 0 || capture.timed_out
+        || capture.stdout_truncated || capture.stderr_truncated { return app.failure([105,110,99,111,109,112,108,101,116,101,32,101,120,112,101,114,105,109,101,110,116,32,112,114,111,99,101,115,115], 1); }
+    let body: [[byte; up_to 4096]; up_to 1024] = trailer(capture.stdout);
+    if body.len == 0 { return app.failure([117,110,101,120,112,101,99,116,101,100,32,101,120,112,101,114,105,109,101,110,116,32,114,101,115,117,108,116,32,108,97,121,111,117,116], 1); }
+    let raw: ResultSet = structured_decode_project(body, [], [123,34,99,97,115,101,115,46,42,46,114,101,116,117,114,110,101,100,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
+    let material: Material = structured_decode_project(body, [], [123,34,99,97,115,101,115,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
+    if context.argv_count == 7 {
+        return observation.admit(corpus, raw, material, context.argv[4], [context.argv[5], context.argv[2], context.argv[6]]);
+    }
+    return observation.admit(corpus, raw, material, context.argv[4], []);
+}
