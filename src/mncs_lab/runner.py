@@ -76,21 +76,14 @@ def execute(definition_path: Path, *, records_dir: Path,
         raise LabError(f"executor unavailable: {selected}")
     executor = str(Path(program).absolute())
     version = run([executor, "--version"], timeout=60)
-    sources = {s["module"]: REPO / s["source"] for s in definition["subjects"]}
 
     with tempfile.TemporaryDirectory(prefix="lab-exp-") as tmp:
         workdir = Path(tmp)
-        tasks = []
-        for index, (module, path) in enumerate(definition["corpora"].items()):
-            corpus = f"corpus-{index}.json"
-            (workdir / corpus).write_bytes((REPO / path).read_bytes())
-            tasks.append({"kernel": module, "source": str(sources[module]), "corpus": corpus})
         request = {
             "schema_version": "mncs-lab.run/1",
             "definition": definition,
-            "tasks": tasks,
-            "variants_source": str(sources["mncs.lab.variants"]),
-            "outcome_source": str(sources["mncs.lab.outcome"]),
+            "root": str(REPO),
+            "kernels": list(definition["corpora"]),
             "executed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "toolchain": {
                 "executor": executor,
@@ -104,6 +97,7 @@ def execute(definition_path: Path, *, records_dir: Path,
         executed = subprocess.run(
             [application_cli(), "run-app", str(REPO / "applications/experiment.json"),
              "--grant-structured", "records", "--grant-process", f"executor={executor}",
+             "--grant-fs", f"fixtures={REPO / 'corpora'}",
              "--step-budget", "128000000", "--", executor, "run.json", "report.json"],
             cwd=workdir, capture_output=True, text=True, timeout=1200, check=False)
         if executed.returncode:

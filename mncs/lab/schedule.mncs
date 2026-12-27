@@ -65,20 +65,41 @@ fn group(plan: Schedule, matrix: Matrix) -> (result: ComparisonRequest) {
 
 record ScheduledBatch { error: [byte; up_to 128], matrix: Matrix }
 
-fn run(context: ApplicationContext, plan: Schedule) -> (result: ScheduledBatch)
+record Frozen { pages: [[byte; up_to 4096]; up_to 256] }
+record CaseInventory { schema_version: [byte; up_to 64], cases: [Expected; up_to 256] }
+
+fn expected(path: [byte; up_to 1024], sample: Frozen) -> (result: Corpus)
+    capability records
+    effect structured_read authorized_by records
+{
+    if sample.pages.len == 0 { return structured_read(path, [48,46,49]); }
+    let doc: CaseInventory = structured_decode(sample.pages, []);
+    if !query.equal(doc.schema_version, [48,46,49]) { return Corpus { cases: [] }; }
+    return Corpus { cases: doc.cases };
+}
+
+fn sample_at(samples: [Frozen; up_to 256], index: u64) -> (result: Frozen) {
+    if samples.len == 0 { return Frozen { pages: [] }; }
+    return samples[index];
+}
+
+fn run(context: ApplicationContext, plan: Schedule, samples: [Frozen; up_to 256]) -> (result: ScheduledBatch)
     capability executor
     capability records
     effect process_run authorized_by executor
     effect structured_read authorized_by records
     effect sha256_digest authorized_by records
 {
-    if !valid(plan) { return ScheduledBatch { error: [105,110,118,97,108,105,100,32,101,120,112,101,114,105,109,101,110,116,32,115,99,104,101,100,117,108,101], matrix: empty() }; }
+    if !valid(plan) || (samples.len != 0 && samples.len != plan.tasks.len) { return ScheduledBatch { error: [105,110,118,97,108,105,100,32,101,120,112,101,114,105,109,101,110,116,32,115,99,104,101,100,117,108,101], matrix: empty() }; }
     iterate i over plan.variants carrying matrix: Matrix = empty() {
         let target: Target = plan.variants[i];
         iterate k over plan.tasks carrying batch: Matrix = matrix {
             let task: Task = plan.tasks[k];
-            let corpus: Corpus = structured_read(task.corpus, [48,46,49]);
-            let body: [[byte; up_to 4096]; up_to 1024] = execute.launch(context, task.source, target.backend, task.corpus, []);
+            let sample: Frozen = sample_at(samples, k);
+            let corpus: Corpus = expected(task.corpus, sample);
+            if corpus.cases.len == 0 { return ScheduledBatch { error: [105,110,118,97,108,105,100,32,111,114,32,101,109,112,116,121,32,99,111,114,112,117,115], matrix: empty() }; }
+            let path: [byte; up_to 1024] = select(sample.pages.len == 0, task.corpus, [47,100,101,118,47,115,116,100,105,110]);
+            let body: [[byte; up_to 4096]; up_to 1024] = execute.launch_pages(context, task.source, target.backend, path, [], sample.pages);
             if body.len == 0 { return ScheduledBatch { error: [101,120,112,101,114,105,109,101,110,116,32,112,114,111,99,101,115,115,32,111,114,32,99,97,112,116,117,114,101,32,102,97,105,108,101,100], matrix: empty() }; }
             let raw: ResultSet = structured_decode_project(body, [], [123,34,99,97,115,101,115,46,42,46,114,101,116,117,114,110,101,100,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
             let material: Material = structured_decode_project(body, [], [123,34,99,97,115,101,115,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
@@ -104,7 +125,7 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
 {
     if context.argv_count != 3 { return app.failure([101,120,112,101,99,116,101,100,32,101,120,101,99,117,116,111,114,44,32,115,99,104,101,100,117,108,101,32,97,110,100,32,99,111,109,112,97,114,105,115,111,110,32,111,117,116,112,117,116], 2); }
     let plan: Schedule = structured_read(context.argv[1], [109,110,99,115,45,108,97,98,46,115,99,104,101,100,117,108,101,47,49]);
-    let batch: ScheduledBatch = run(context, plan);
+    let batch: ScheduledBatch = run(context, plan, []);
     if batch.error.len > 0 { return app.failure(batch.error, 1); }
     let report: ComparisonRequest = group(plan, batch.matrix);
     if structured_write(context.argv[2], report.schema_version, report) == 0 { return app.failure([99,97,110,110,111,116,32,119,114,105,116,101,32,99,111,109,112,97,114,105,115,111,110], 1); }

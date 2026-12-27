@@ -246,3 +246,13 @@ test experiment_uses_definition_order_and_backends() -> (result: TestResult) {
     let backends: bool = query.equal(run.variants[0].backend, first.backend) && query.equal(run.variants[1].backend, second.backend);
     return from_assertion(equals_bool(true, schedule.valid(run) && order && backends, 9534));
 }
+
+test kernel_source_requires_one_matching_subject() -> (result: TestResult) {
+    let a: Subject = Subject { repo: [114], subject_name: [97], source: [120], revision: [], source_digest: [] };
+    let b: Subject = Subject { ..a, subject_name: [98], source: [121] };
+    let path: [byte; up_to 1024] = experiment.source_for([a,b], [98], [114]);
+    let duplicate: bool = experiment.source_for([a,a], [97], [114]).len == 0;
+    let absent: bool = experiment.source_for([b], [97], [114]).len == 0;
+    let oversized: bool = experiment.source_for([a], [97], [114; 1024]).len == 0;
+    return from_assertion(equals_bool(true, query.equal(path, [114,47,121]) && duplicate && absent && oversized, 9535));
+}

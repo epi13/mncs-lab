@@ -54,6 +54,13 @@ fn launch(context: ApplicationContext, source: [byte; up_to 1024], backend: [byt
     capability executor
     effect process_run authorized_by executor
 {
+    return launch_pages(context, source, backend, path, input, []);
+}
+
+fn launch_pages(context: ApplicationContext, source: [byte; up_to 1024], backend: [byte; up_to 1024], path: [byte; up_to 1024], input: [byte; up_to 1024], chunks: [[byte; up_to 4096]; up_to 256]) -> (result: [[byte; up_to 4096]; up_to 1024])
+    capability executor
+    effect process_run authorized_by executor
+{
     let limits: ProcessResourceEnvelope = ProcessResourceEnvelope {
         memory_high_bytes: 0, memory_max_bytes: 0, swap_max_bytes: 0, has_swap_max: false, process_max: 0
     };
@@ -62,7 +69,7 @@ fn launch(context: ApplicationContext, source: [byte; up_to 1024], backend: [byt
         argv: [[101,120,112,101,114,105,109,101,110,116], [114,117,110], source, [45,45,98,97,99,107,101,110,100], backend,
                [45,45,99,111,114,112,117,115], path], argv_count: 7,
         environment: [], environment_count: 0, resources: limits,
-        stdin: input, stdin_chunks: [], stdin_chunk_count: 0,
+        stdin: input, stdin_chunks: chunks, stdin_chunk_count: chunks.len,
         stdout_limit: 4194304, stderr_limit: 4096, deadline_ms: 300000
     };
     let capture: ProcessCapture = process_run(request);

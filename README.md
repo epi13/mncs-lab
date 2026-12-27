@@ -142,7 +142,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 34 application tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 35 application tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -243,10 +243,18 @@ at least two variants with four dimension codes each.
 
 ## Experiment scheduling
 
-After preflight the runner stages each corpus once and records the UTC
-start time in `executed_at`. It invokes `applications/experiment.json`
-with the executor path, a `mncs-lab.run/1` input and an output path.
-The native application reads the definition once and passes observations,
+After preflight the runner records the UTC start time in `executed_at`
+and invokes `applications/experiment.json` with the executor path, a
+`mncs-lab.run/1` input and an output path. The input supplies the repository
+root and the kernel names in corpus declaration order. MNCS resolves each
+source from a unique subject and looks up its corpus in the definition.
+The read-only `fixtures` grant points to `corpora/`. Each input must be a
+direct child of that directory, with a filename of at most 64 bytes and
+a size of 1 to 16,384 bytes. The native application snapshots every corpus
+before launching the first variant. It sends the same bytes to each
+backend on standard input and checks the results against that snapshot.
+
+The native application passes observations,
 agreement and witnesses to the record assembler in memory. Only a
 successful experiment produces a report.
 
@@ -366,8 +374,8 @@ family-wide declarations in the Commons exchange:
 
 ## What host code remains and why
 
-Python still resolves tools and Git checkouts, stages corpus files,
-coordinates the native applications, and calls the embedded
+Python still resolves tools and Git checkouts, supplies run metadata,
+writes the returned reports, and calls the embedded
 Store for durable writes and reads. The suite and corpus launchers run
 their executors through explicit MNCS process grants. Record queries,
 assembly, observation admission, and Store readback checks run in MNCS.

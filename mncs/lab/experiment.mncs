@@ -7,14 +7,14 @@ use mncs.lab.agreement as agreement;
 use mncs.lab.prove as prove;
 use mncs.lab.witness as witness;
 use mncs.lab.evidence as evidence;
+use mncs.std.byte_writer.v1 as out;
 use mncs.lab.query as query;
 use mncs.test.execution_requests as docs;
 use mncs.std.application.v1 as app;
 
 record DefinitionHeader { schema_version: [byte; up_to 64] }
 record Metadata {
-    tasks: [Task; up_to 256],
-    variants_source: [byte; up_to 1024], outcome_source: [byte; up_to 1024],
+    kernels: [[byte; up_to 128]; up_to 256], root: [byte; up_to 1024],
     definition: [[byte; up_to 4096]; up_to 1024],
     executed_at: [[byte; up_to 4096]; up_to 1024],
     toolchain: [[byte; up_to 4096]; up_to 1024]
@@ -30,9 +30,86 @@ fn schedule_for(definition: prove.Plan, tasks: [Task; up_to 256]) -> (result: Sc
     return Schedule { variants: targets[0..definition.variants.len], tasks: tasks };
 }
 
+record Sources { subjects: [Subject; up_to 256] }
+record Resolved { tasks: [Task; up_to 256], samples: [Frozen; up_to 256] }
+
+fn source_for(subjects: [Subject; up_to 256], name: [byte; up_to 128], root: [byte; up_to 1024]) -> (result: [byte; up_to 1024]) {
+    iterate i over subjects carrying path: ByteWriter = out.open() {
+        let subject: Subject = subjects[i];
+        let match_name: bool = query.equal(subject.subject_name, name);
+        if match_name && path.len != 0 { return []; }
+        let joined: ByteWriter = out.append(out.put(out.append(out.open(), root), 47), subject.source);
+        if match_name && (!joined.ok || subject.source.len == 0) { return []; }
+        next path = select(match_name, joined, path);
+    }
+    return out.finish(path);
+}
+
+// Resolve only direct children of the granted corpus directory. Snapshot
+// each input once so all variants see exactly the bytes used for admission.
+fn freeze(path: [byte; up_to 1024]) -> (result: Frozen)
+    capability fixtures
+    effect fs_list authorized_by fixtures
+    effect fs_read authorized_by fixtures
+{
+    let count: u64 = fs_list_count();
+    let empty: Frozen = Frozen { pages: [] };
+    if count > 256 { return empty; }
+    let buf: [byte; 256] = [0; 256];
+    let files: [byte; up_to 256] = buf[0..count];
+    iterate i over files carrying found: u64 = count {
+        let name: [byte; up_to 64] = fs_entry_name_at(i);
+        let full: ByteWriter = out.append(out.append(out.open(), [99,111,114,112,111,114,97,47]), name);
+        next found = select(query.equal(path, out.finish(full)), i, found);
+    }
+    if found == count { return empty; }
+    let size: u64 = fs_entry_size_at(found);
+    if size == 0 || size > 16384 { return empty; }
+    let n: u64 = (size + 63) / 64;
+    let blocks: [byte; up_to 256] = buf[0..n];
+    let blank: [byte; up_to 4096] = [];
+    iterate j over blocks carrying data: [[byte; up_to 4096]; 256] = [blank; 256] {
+        let left: u64 = size - j * 64;
+        let length: u64 = select(left < 64, left, 64);
+        let block: [byte; up_to 64] = fs_read_bytes_at(found, j * 64, length);
+        if block.len != length { return empty; }
+        next data = replace(data, j, block);
+    }
+    return Frozen { pages: data[0..n] };
+}
+
+fn resolve(meta: Metadata, subjects: [Subject; up_to 256]) -> (result: Resolved)
+    capability fixtures
+    capability records
+    effect fs_list authorized_by fixtures
+    effect fs_read authorized_by fixtures
+    effect structured_read authorized_by records
+{
+    let rejected: Resolved = Resolved { tasks: [], samples: [] };
+    let blank: Task = Task { kernel: [], source: [], corpus: [] };
+    iterate i over meta.kernels carrying tasks: [Task; 256] = [blank; 256] {
+        let kernel: [byte; up_to 128] = meta.kernels[i];
+        let source: [byte; up_to 1024] = source_for(subjects, kernel, meta.root);
+        if source.len == 0 { return rejected; }
+        let pointer: ByteWriter = out.append(out.append(out.open(), [47,99,111,114,112,111,114,97,47]), kernel);
+        let path: [byte; up_to 1024] = structured_decode(meta.definition, out.finish(pointer));
+        next tasks = replace(tasks, i, Task { kernel: kernel, source: source, corpus: path });
+    }
+    let empty: Frozen = Frozen { pages: [] };
+    iterate k over meta.kernels carrying samples: [Frozen; 256] = [empty; 256] {
+        let sample: Frozen = freeze(tasks[k].corpus);
+        if sample.pages.len == 0 { return rejected; }
+        next samples = replace(samples, k, sample);
+    }
+    return Resolved { tasks: tasks[0..meta.kernels.len], samples: samples[0..meta.kernels.len] };
+}
+
 fn main(context: ApplicationContext) -> (result: ApplicationExit)
+    capability fixtures
     capability executor
     capability records
+    effect fs_list authorized_by fixtures
+    effect fs_read authorized_by fixtures
     effect process_run authorized_by executor
     effect structured_read authorized_by records
     effect structured_write authorized_by records
@@ -44,8 +121,14 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
     let header_info: DefinitionHeader = structured_decode(meta.definition, []);
     if !query.equal(header_info.schema_version, [109,110,99,115,45,108,97,98,46,101,120,112,101,114,105,109,101,110,116,45,100,101,102,105,110,105,116,105,111,110,47,49]) { return app.failure([117,110,101,120,112,101,99,116,101,100,32,101,120,112,101,114,105,109,101,110,116,32,100,101,102,105,110,105,116,105,111,110,32,115,99,104,101,109,97], 1); }
     let definition: prove.Plan = structured_decode(meta.definition, []);
-    let plan: Schedule = schedule_for(definition, meta.tasks);
-    let batch: ScheduledBatch = schedule.run(context, plan);
+    let sources: Sources = structured_decode_project(meta.definition, [], [123,34,115,117,98,106,101,99,116,115,46,42,46,115,117,98,106,101,99,116,95,110,97,109,101,34,58,34,109,111,100,117,108,101,34,125]);
+    let variants: [byte; up_to 1024] = source_for(sources.subjects, [109,110,99,115,46,108,97,98,46,118,97,114,105,97,110,116,115], meta.root);
+    let outcome: [byte; up_to 1024] = source_for(sources.subjects, [109,110,99,115,46,108,97,98,46,111,117,116,99,111,109,101], meta.root);
+    if variants.len == 0 || outcome.len == 0 { return app.failure([109,105,115,115,105,110,103,32,111,114,32,97,109,98,105,103,117,111,117,115,32,119,105,116,110,101,115,115,32,115,111,117,114,99,101], 1); }
+    let resolved: Resolved = resolve(meta, sources.subjects);
+    if resolved.tasks.len == 0 { return app.failure([109,105,115,115,105,110,103,32,115,111,117,114,99,101,32,111,114,32,105,110,118,97,108,105,100,32,99,111,114,112,117,115,32,112,97,116,104,32,111,114,32,115,105,122,101], 1); }
+    let plan: Schedule = schedule_for(definition, resolved.tasks);
+    let batch: ScheduledBatch = schedule.run(context, plan, resolved.samples);
     if batch.error.len > 0 { return app.failure(batch.error, 1); }
     let request: ComparisonRequest = schedule.group(plan, batch.matrix);
     let columns: agreement.Input = structured_decode(structured_encode(request), []);
@@ -53,7 +136,7 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
     if !results.valid { return app.failure([105,110,118,97,108,105,100,32,99,111,109,112,97,114,105,115,111,110,32,105,110,118,101,110,116,111,114,121], 1); }
     let analysis: Analysis = agreement.analyze(results);
     let decision: Decision = structured_decode(structured_encode(analysis), []);
-    let checked: prove.Verification = prove.verify(context, definition, decision, meta.variants_source, meta.outcome_source);
+    let checked: prove.Verification = prove.verify(context, definition, decision, variants, outcome);
     if checked.error.len > 0 { return app.failure(checked.error, 1); }
     let proofs: Proofs = checked.proofs;
 
