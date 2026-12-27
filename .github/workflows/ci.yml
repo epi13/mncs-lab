@@ -122,7 +122,7 @@ jobs:
       - name: Record selection and digest tests
         run: ../mncs-language/target/release/mncs test tests/lab/query_tests.mncs --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json
       - name: Audit standing and evidence links
-        run: ../mncs-language/target/release/mncs test tests/lab/audit_tests.mncs --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json
+        run: ../mncs-language/target/release/mncs test tests/lab/audit_tests.mncs --step-budget 60000000 --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json
       - name: Verify record digests
         run: ../mncs-language/target/release/mncs run-app applications/seal.json --grant-structured records --grant-fs catalog=experiments/records --step-budget 60000000
       - name: Verify record digest vectors

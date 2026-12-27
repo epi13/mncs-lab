@@ -3,6 +3,9 @@ mncs 0.19;
 module tests.lab.audit_tests;
 
 use mncs.lab.audit as audit;
+use mncs.lab.witness as witness;
+use mncs.std.sha256.v1 as sha;
+use mncs.std.byte_writer.v1 as out;
 use mncs.lab.agreement as agreement;
 use mncs.lab.preflight as preflight;
 use mncs.lab.query as query;
@@ -78,4 +81,21 @@ test agreement_counts_absent_and_unexecuted_cases_as_gaps() -> (result: TestResu
     let order: bool = query.equal(actual.gaps.items[0], [107,58,58,99]) && query.equal(actual.gaps.items[1], [107,58,58,100]);
     let swapped: Results = agreement.collect(start, kernel, [[121],[120]]);
     return from_assertion(equals_bool(true, actual.valid && counts && order && !swapped.valid, 9521));
+}
+
+// LAB-EXP-001 commits to these exact executor inputs, including typed identities.
+test variant_witness_matches_archived_bytes() -> (result: TestResult) {
+    let expected: [byte; 32] = [96,248,239,23,44,214,15,252,69,171,251,202,70,109,161,10,141,83,213,158,11,12,224,94,202,57,37,136,185,145,97,240];
+    let corpus: ByteWriter = witness.pair(0, [0,0,0,0], [1,0,0,0]);
+    return from_assertion(equals_bool(true, corpus.ok && query.equal(sha.digest_standard(out.finish(corpus)), expected), 9522));
+}
+
+test standing_witness_matches_archived_bytes() -> (result: TestResult) {
+    let expected: [byte; 32] = [6,58,80,155,153,139,62,205,96,235,255,128,60,26,84,89,8,54,169,79,6,92,117,147,26,148,136,45,217,41,108,169];
+    let tally: Totals = Totals { supported: 42, contradicted: 0, inconclusive: 0, unknown: 0 };
+    let decision: Decision = Decision { tally: tally, standing: [83,85,80,80,79,82,84,69,68], code: 0 };
+    let corpus: ByteWriter = witness.standing(decision);
+    let invalid: ByteWriter = witness.standing(Decision { ..decision, code: 1 });
+    let exact: bool = corpus.ok && query.equal(sha.digest_standard(out.finish(corpus)), expected);
+    return from_assertion(equals_bool(true, exact && invalid.len == 0, 9523));
 }

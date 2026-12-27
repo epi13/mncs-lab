@@ -1,0 +1,80 @@
+mncs 0.19;
+
+module mncs.lab.witness;
+
+use mncs.std.application.v1 as app;
+use mncs.std.byte_writer.v1 as out;
+use mncs.std.decimal.v1 as decimal;
+use mncs.test.identity_pages as ids;
+use mncs.lab.query as query;
+
+record Codes { codes: [u64; 4] }
+record Pairs { intended_dimension: u64, variants: [Codes; up_to 256] }
+record Totals { supported: u64, contradicted: u64, inconclusive: u64, unknown: u64 }
+record Decision { tally: Totals, standing: [byte; up_to 32], code: u64 }
+record Generated { schema_version: [byte; up_to 64], corpus: [byte; up_to 1024], digest: [byte; up_to 64] }
+
+// Emit the canonical, key-sorted 0.1 experiment wire format. Only fixed
+// protocol literals and unsigned decimal numbers enter these JSON bytes.
+fn arguments(start: ByteWriter, values: [u64; up_to 9]) -> (result: ByteWriter) {
+    let prefix: ByteWriter = out.append(start, [93,44,34,105,100,34,58,34,119,105,116,110,101,115,115,34,44,34,114,101,113,117,101,115,116,34,58,123,34,97,114,103,117,109,101,110,116,115,34,58,91]);
+    iterate i over values carrying w: ByteWriter = prefix {
+        let sep: ByteWriter = select(i == 0, w, out.put(w, 44));
+        let arg: ByteWriter = out.append(sep, [123,34,105,110,116,101,103,101,114,34,58,123,34,116,121,112,101,34,58,123,34,98,105,116,115,34,58,54,52,44,34,115,105,103,110,101,100,34,58,102,97,108,115,101,125,44,34,118,97,108,117,101,34,58]);
+        next w = out.append(out.put_u64(arg, values[i]), [125,125]);
+    }
+    return out.append(w, [93,44,34,115,99,104,101,109,97,95,118,101,114,115,105,111,110,34,58,34,48,46,49,34,44,34,115,116,101,112,95,98,117,100,103,101,116,34,58,49,48,50,52,44,34,116,97,114,103,101,116,34,58,123]);
+}
+
+fn finish(w: ByteWriter) -> (result: ByteWriter) {
+    return out.append(w, [125,125,125,93,44,34,110,97,109,101,34,58,34,108,97,98,45,119,105,116,110,101,115,115,34,44,34,115,99,104,101,109,97,95,118,101,114,115,105,111,110,34,58,34,48,46,49,34,125]);
+}
+
+fn pair(dimension: u64, a: [u64; 4], b: [u64; 4]) -> (result: ByteWriter) {
+    let start: ByteWriter = out.append(out.open(), [123,34,99,97,115,101,115,34,58,91,123,34,101,120,112,101,99,116,101,100,34,58,91,123,34,98,111,111,108,101,97,110,34,58,123,34,118,97,108,117,101,34,58,116,114,117,101,125,125]);
+    let args: ByteWriter = arguments(start, [dimension,a[0],a[1],a[2],a[3],b[0],b[1],b[2],b[3]]);
+    return finish(out.append(args, [34,102,117,110,99,116,105,111,110,34,58,34,99,111,110,116,114,111,108,108,101,100,52,34,44,34,109,111,100,117,108,101,34,58,34,109,110,99,115,46,108,97,98,46,118,97,114,105,97,110,116,115,34]));
+}
+
+fn standing(decision: Decision) -> (result: ByteWriter) {
+    let labels: [[byte; up_to 32]; 4] = [[83,85,80,80,79,82,84,69,68], [67,79,78,84,82,65,68,73,67,84,69,68], [73,78,67,79,78,67,76,85,83,73,86,69], [85,78,75,78,79,87,78]];
+    if decision.code >= 4 { return out.open(); }
+    if !query.equal(labels[decision.code], decision.standing) { return out.open(); }
+    let start: ByteWriter = out.append(out.open(), [123,34,99,97,115,101,115,34,58,91,123,34,101,120,112,101,99,116,101,100,34,58,91,123,34,102,105,110,105,116,101,34,58,123,34,100,105,115,99,114,105,109,105,110,97,110,116,34,58]);
+    let kind: ByteWriter = out.append(out.put_u64(start, decision.code), [44,34,116,121,112,101,95,105,100,101,110,116,105,116,121,34,58,34,109,110,99,115,58,48,46,50,58,102,105,110,105,116,101,45,116,121,112,101,58,109,110,99,115,46,108,97,98,46,111,117,116,99,111,109,101,58,58,83,116,97,110,100,105,110,103,34,44,34,118,97,114,105,97,110,116,95,105,100,101,110,116,105,116,121,34,58,34,109,110,99,115,58,48,46,50,58,102,105,110,105,116,101,45,118,97,114,105,97,110,116,58,109,110,99,115,46,108,97,98,46,111,117,116,99,111,109,101,58,58,83,116,97,110,100,105,110,103,58,58]);
+    let value: ByteWriter = out.append(out.append(kind, labels[decision.code]), [34,125,125]);
+    let t: Totals = decision.tally;
+    let args: ByteWriter = arguments(value, [t.supported,t.contradicted,t.inconclusive,t.unknown]);
+    return finish(out.append(args, [34,102,117,110,99,116,105,111,110,34,58,34,99,108,97,115,115,105,102,121,34,44,34,109,111,100,117,108,101,34,58,34,109,110,99,115,46,108,97,98,46,111,117,116,99,111,109,101,34]));
+}
+
+fn generate(context: ApplicationContext) -> (result: ByteWriter)
+    capability records
+    effect structured_read authorized_by records
+{
+    if query.equal(context.argv[0], [115,116,97,110,100,105,110,103]) {
+        let decision: Decision = structured_read(context.argv[1], [109,110,99,115,45,108,97,98,46,97,110,97,108,121,115,105,115,47,49]);
+        return standing(decision);
+    }
+    let index: DecimalState = decimal.parse_u64<1024>(context.argv[0]);
+    if !decimal.accepted(index) || index.value == 0 { return out.open(); }
+    let pairs: Pairs = structured_read(context.argv[1], [109,110,99,115,45,108,97,98,46,101,120,112,101,114,105,109,101,110,116,45,100,101,102,105,110,105,116,105,111,110,47,49]);
+    if index.value >= pairs.variants.len || pairs.intended_dimension >= 4 { return out.open(); }
+    return pair(pairs.intended_dimension, pairs.variants[0].codes, pairs.variants[index.value].codes);
+}
+
+fn main(context: ApplicationContext) -> (result: ApplicationExit)
+    capability records
+    effect structured_read authorized_by records
+    effect structured_write authorized_by records
+    effect sha256_digest authorized_by records
+{
+    if context.argv_count != 3 { return app.failure([101,120,112,101,99,116,101,100,32,118,97,114,105,97,110,116,32,105,110,100,101,120,32,111,114,32,115,116,97,110,100,105,110,103,44,32,105,110,112,117,116,32,97,110,100,32,111,117,116,112,117,116], 2); }
+    let w: ByteWriter = generate(context);
+    if !w.ok || w.len == 0 { return app.failure([105,110,118,97,108,105,100,32,119,105,116,110,101,115,115,32,111,114,32,111,117,116,112,117,116,32,111,118,101,114,102,108,111,119], 1); }
+    let corpus: [byte; up_to 1024] = out.finish(w);
+    let pages: [[byte; up_to 4096]; up_to 1024] = [corpus];
+    let report: Generated = Generated { schema_version: [109,110,99,115,45,108,97,98,46,119,105,116,110,101,115,115,47,49], corpus: corpus, digest: ids.hex(sha256_pages(pages)) };
+    if structured_write(context.argv[2], report.schema_version, report) == 0 { return app.failure([99,97,110,110,111,116,32,119,114,105,116,101,32,119,105,116,110,101,115,115], 1); }
+    return app.success([]);
+}

@@ -104,34 +104,6 @@ def read_observations(corpus: Path, out_dir: Path) -> dict:
     return summary
 
 
-def witness_corpus(module: str, function: str, args: list, expected: list) -> dict:
-    return {
-        "schema_version": "0.1",
-        "name": "lab-witness",
-        "cases": [{
-            "id": "witness",
-            "request": {
-                "schema_version": "0.1",
-                "target": {"module": module, "function": function},
-                "arguments": args,
-                "step_budget": 1024,
-            },
-            "expected": expected,
-        }],
-    }
-
-
-def int_arg(value: int) -> dict:
-    return {"integer": {"value": value, "type": {"bits": 64, "signed": False}}}
-
-
-def finite_arg(module: str, enum: str, variant: str, discriminant: int) -> dict:
-    return {"finite": {
-        "type_identity": f"mncs:0.2:finite-type:{module}::{enum}",
-        "variant_identity": f"mncs:0.2:finite-variant:{module}::{enum}::{variant}",
-        "discriminant": discriminant}}
-
-
 def analyze_agreement(columns: dict, variants: list, workdir: Path) -> dict:
     request = {
         "schema_version": "mncs-lab.comparison/1",
@@ -152,18 +124,28 @@ def analyze_agreement(columns: dict, variants: list, workdir: Path) -> dict:
     return report
 
 
-def run_witness(executor: str, source: Path, backend: str, corpus_doc: dict,
-                workdir: Path) -> dict:
+def run_witness(executor: str, source: Path, backend: str, workdir: Path,
+                mode: str, input_name: str) -> dict:
     workdir.mkdir(parents=True, exist_ok=True)
+    generated = subprocess.run(
+        [application_cli(), "run-app", str(REPO / "applications/witness.json"),
+         "--grant-structured", "records", "--step-budget", "60000000", "--",
+         mode, input_name, f"{workdir.name}/generated.json"],
+        cwd=workdir.parent, capture_output=True, text=True, timeout=600, check=False)
+    if generated.returncode:
+        raise LabError(f"witness generation failed: {generated.stderr[-1500:]}")
+    report = json.loads((workdir / "generated.json").read_bytes())
+    if report.get("schema_version") != "mncs-lab.witness/1":
+        raise LabError("unexpected witness schema")
     corpus_file = workdir / "witness-corpus.json"
-    corpus_file.write_text(json.dumps(corpus_doc, indent=1), encoding="utf-8")
+    corpus_file.write_bytes(report["corpus"].encode("ascii"))
     out = workdir / "witness-out"
     out.mkdir(exist_ok=True)
     result = run_corpus(executor, source, backend, corpus_file, out)
     return {
         "met": result["met"],
         "status": result.get("status"),
-        "corpus_digest": digest_document(corpus_doc),
+        "corpus_digest": "sha256:" + report["digest"],
         "result_digest": "sha256:" + result["result_digest"],
     }
 
@@ -175,7 +157,6 @@ def execute(definition_path: Path, *, records_dir: Path,
     exp_id = definition["id"]
     executor = find_executor()
     version = run([executor, "--version"], timeout=60)
-    intended = int(definition["intended_dimension"])
     variants = definition["variants"]
 
     corpora = {k: REPO / v for k, v in definition["corpora"].items()}
@@ -214,14 +195,10 @@ def execute(definition_path: Path, *, records_dir: Path,
         integrity_witnesses = []
         integrity_ok = True
         variants_source = sources["mncs.lab.variants"]
-        for variant in variants[1:]:
-            args = [int_arg(intended)]
-            args += [int_arg(c) for c in baseline["codes"]]
-            args += [int_arg(c) for c in variant["codes"]]
-            corpus_doc = witness_corpus(
-                "mncs.lab.variants", "controlled4", args, [{"boolean": {"value": True}}])
+        (workdir / "definition.json").write_text(json.dumps(definition), encoding="utf-8")
+        for index, variant in enumerate(variants[1:], 1):
             witness = run_witness(executor, variants_source, baseline["backend"],
-                                  corpus_doc, workdir / f"integrity-{variant['id']}")
+                                  workdir / f"integrity-{index}", str(index), "definition.json")
             witness["pair"] = [baseline["id"], variant["id"]]
             integrity_witnesses.append(witness)
             integrity_ok = integrity_ok and witness["met"]
@@ -237,14 +214,8 @@ def execute(definition_path: Path, *, records_dir: Path,
         # the recorded conclusion must match MNCS, else fail closed.
         outcome_source = sources["mncs.lab.outcome"]
         standing_index = analysis["code"]
-        corpus_doc = witness_corpus(
-            "mncs.lab.outcome", "classify",
-            [int_arg(tally["supported"]), int_arg(tally["contradicted"]),
-             int_arg(tally["inconclusive"]), int_arg(tally["unknown"])],
-            [finite_arg("mncs.lab.outcome", "Standing", standing, standing_index)])
-        standing_witness = run_witness(executor, outcome_source,
-                                       baseline["backend"], corpus_doc,
-                                       workdir / "standing")
+        standing_witness = run_witness(executor, outcome_source, baseline["backend"],
+                                       workdir / "standing", "standing", "analysis.json")
         if not standing_witness["met"]:
             raise LabError(
                 f"standing witness rejected: tally {tally} did not classify "

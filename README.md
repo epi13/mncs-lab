@@ -116,6 +116,7 @@ proof-aware introspection, pressure. Against today's architecture:
 ```text
 .
 ├── mncs/lab/                  # MNCS-native semantics (the canonical Lab)
+│   ├── witness.mncs           # canonical executor inputs for both witness kinds
 │   ├── preflight.mncs         # definition, checkout and source admission
 │   ├── audit.mncs             # record integrity and file references
 │   ├── agreement.mncs         # align returns by case ID and tally outcomes
@@ -131,7 +132,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 21 application tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 23 application tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -214,6 +215,15 @@ matching repository names, exact revisions, clean tracked trees and matching
 source bytes under the read-only `mncs/lab` grant. It rejects kernel files
 over 16 KiB and accepts up to 256 subjects. The definition must describe
 at least two variants with four dimension codes each.
+
+## Witness generation
+
+The native witness application reads a definition and a nonzero variant
+index to build the controlled-pair request. In `standing` mode it reads
+the comparison report and checks the finite label against its code.
+Both modes emit the exact executor corpus and its digest. The runner
+passes those bytes directly to the pinned executor. Native tests compare
+both digests with the ones recorded in LAB-EXP-001.
 
 ## Experiment audit
 
