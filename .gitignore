@@ -21,3 +21,4 @@ __pycache__/
 # Tool cache (derived local state only; canonical .mncs sources commit)
 .mncs/doctor/
 .mncs/cache/
+/applications/.mncs/cache/

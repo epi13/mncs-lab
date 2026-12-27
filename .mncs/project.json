@@ -1,7 +1,7 @@
 {
   "schema_version": "mncs-family.repository-manifest/v0alpha1",
   "repository": "mncs-lab",
-  "revision": 3,
+  "revision": 4,
   "manifest_location": "in-repository",
   "authority": {
     "note": "Lab owns controlled experiment discipline over MNCS behavior (typed definitions, native comparison/outcome semantics, digest-pinned records, grounded pressures); it does not own parsing, execution orchestration, persistence authority, or language semantics."
@@ -33,7 +33,10 @@
       {"test": "variant-mncs-cranelift", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "experiment", "run", "mncs/lab/variants.mncs", "--backend", "mncs-cranelift", "--corpus", "corpora/lab-variant-corpus.json", "--output-dir", "target/mncs-cranelift-variant"], "timeout_seconds": 600}},
       {"test": "session-mncs-portable-wasm-mvp", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "experiment", "run", "mncs/lab/session.mncs", "--backend", "mncs-portable-wasm-mvp", "--corpus", "corpora/lab-session-corpus.json", "--output-dir", "target/mncs-portable-wasm-mvp-session"], "timeout_seconds": 600}},
       {"test": "session-mncs-research-bytecode", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "experiment", "run", "mncs/lab/session.mncs", "--backend", "mncs-research-bytecode", "--corpus", "corpora/lab-session-corpus.json", "--output-dir", "target/mncs-research-bytecode-session"], "timeout_seconds": 600}},
-      {"test": "session-mncs-cranelift", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "experiment", "run", "mncs/lab/session.mncs", "--backend", "mncs-cranelift", "--corpus", "corpora/lab-session-corpus.json", "--output-dir", "target/mncs-cranelift-session"], "timeout_seconds": 600}}
+      {"test": "session-mncs-cranelift", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "experiment", "run", "mncs/lab/session.mncs", "--backend", "mncs-cranelift", "--corpus", "corpora/lab-session-corpus.json", "--output-dir", "target/mncs-cranelift-session"], "timeout_seconds": 600}},
+      {"test": "query-tests", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "test", "tests/lab/query_tests.mncs", "--library", ".", "--library", "../mncs-test/native", "--library", "../mncs-stdlib/library", "--format", "json"], "timeout_seconds": 600}},
+      {"test": "query-list", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "run-app", "applications/query.json", "--grant-structured", "records", "--grant-fs", "catalog=experiments/records", "--step-budget", "10000000", "--", "list"], "timeout_seconds": 600}},
+      {"test": "query-freshness", "covers": ["experiment-discipline"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "run-app", "applications/freshness.json", "--grant-structured", "records", "--grant-fs", "sources=mncs/lab", "--step-budget", "60000000", "--", "list", "-", "experiments/records/LAB-EXP-001.json", "experiments/records/LAB-EXP-002.json"], "timeout_seconds": 600}}
     ]
   },
   "projection_inventory": ".mncs/projections.json",

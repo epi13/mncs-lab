@@ -55,3 +55,11 @@ assembled by `mncs_lab.library_path()`:
 
 Every test-bearing module must `use mncs.test.suite` (see LAB-PRESS-003);
 module names mirror file paths relative to a library root.
+
+## Record queries
+
+The query descriptors require profile 0.19 for field aliases in structured
+JSON. The separate CI job builds `mncs-cli` from the Language archive at
+`f06513c35583ab74258b360ca4a903d9b487f14f` with the pinned Stdlib and Test
+checkouts. Use that executable for queries. The earlier executor release
+supports profile 0.18 and continues to verify the original Lab experiments.

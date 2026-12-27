@@ -12,6 +12,6 @@ Read `docs/experiment-model.md` before adding one.
 - `records/LAB-EXP-*.store.json` — Store publication sidecars (linkage
   only; record bytes are never mutated by publication).
 
-Query with `scripts/lab_query.py` instead of grepping. Compact derived
+Use the [native queries](../docs/experiment-model.md#queryability). Compact derived
 evidence lives under `evidence/<EXP-ID>/`; full toolchain outputs stay in
 tempdirs (reproducible by rerunning the definition).

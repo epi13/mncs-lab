@@ -171,10 +171,9 @@ def main() -> int:
     for suite, result in suites.items():
         print(f"{suite}: {result['summary']}")
     records_dir = REPO / "experiments" / "records"
-    from mncs_lab.query import is_record_path
 
     records = sorted(p for p in records_dir.glob("LAB-EXP-*.json")
-                     if is_record_path(p))
+                     if not p.name.endswith(".store.json"))
     if not records:
         print("no experiment records yet")
     for path in records:

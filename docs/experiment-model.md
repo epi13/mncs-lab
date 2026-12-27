@@ -93,14 +93,38 @@ corpus digests, toolchain (executor path/version, language revision, lab
 revision, library path), per-observation result digests, witness digests.
 Definitions refuse to run when the checkout revision or source bytes differ
 from the pin: a historical result must not silently become evidence for a
-different revision. Freshness is queryable (`lab_query.py stale`); stale
+different revision. Freshness is queryable through the native freshness application; stale
 records remain valid history, not current evidence.
 
 ## Queryability
 
-`scripts/lab_query.py list | show ID | by-subject FRAG | negatives |
-inconclusive | stale | pressures` — all answered from records, never from
-prose or logs.
+Run from the Lab root with a profile 0.19 executor and sibling
+`mncs-stdlib`. The first grant reads structured documents. Keep the
+catalog grant pointed at the checked-in record directory. The catalog
+lists top-level experiment files and excludes Store sidecars. Record IDs
+must match filenames. The following commands use explicit read grants.
+
+```bash
+"$MNCS_EXECUTOR" run-app applications/query.json --grant-structured records --grant-fs catalog=experiments/records --step-budget 10000000 -- by-subject mncs.lab.variants
+"$MNCS_EXECUTOR" run-app applications/freshness.json --grant-structured records --grant-fs sources=mncs/lab --step-budget 60000000 -- list - experiments/records/LAB-EXP-*.json
+```
+
+- Catalog modes are `list`, `by-subject FRAGMENT`, `negatives`, `inconclusive`,
+  `pressures` and `show ID [BYTE_OFFSET]`. The fragment is case-sensitive
+  and at most 64 bytes. The catalog accepts at most 64 entries. Summary
+  output exceeding 1024 bytes fails closed. Use `show` for individual
+  records. It returns up to 1024 original bytes starting at offset zero
+  by default. Advance by bytes received until a short page or empty EOF.
+  Join pages before decoding UTF-8.
+- Freshness modes are `list` and `stale`. Follow the mode with a trusted
+  checkout revision or `-`, then record paths. A dash makes no claim of
+  revision equality. Matching source bytes yield `current-content` unless
+  all local pins match the supplied HEAD. Missing or changed files are
+  stale. Only Lab subjects under `mncs/lab` are inspected. More than
+  256 entries or a source over 16 KiB yields unknown. Supply fewer paths
+  when the output would exceed 1024 bytes.
+- These projections do not certify the record digest or Store binding.
+  Use the enforcement boundary for those checks.
 
 ## Adding an experiment
 

@@ -1,0 +1,51 @@
+mncs 0.19;
+
+module tests.lab.query_tests;
+
+use mncs.lab.query as query;
+use mncs.lab.freshness as freshness;
+use mncs.test.assertions;
+use mncs.test.suite;
+use mncs.std.byte_writer.v1 as out;
+
+test exclude_sidecars_and_nested_paths() -> (result: TestResult) {
+    let record_ok: bool = query.is_record([76,65,66,45,69,88,80,45,48,48,49,46,106,115,111,110]);
+    let sidecar: bool = query.is_record([76,65,66,45,69,88,80,45,48,48,49,46,115,116,111,114,101,46,106,115,111,110]);
+    let nested: bool = query.is_record([76,65,66,45,69,88,80,45,97,47,98,46,106,115,111,110]);
+    return from_assertion(equals_bool(true, record_ok && !sidecar && !nested && !query.is_record([]), 9501));
+}
+
+fn sample(value: [byte; up_to 32]) -> (result: Report) {
+    let subject: Subject = Subject { repo: [109,110,99,115,45,108,97,98], subject_name: [109,110,99,115,46,108,97,98,46,111,117,116,99,111,109,101], source: [], revision: [], source_digest: [] };
+    return Report { id: [76,65,66,45,69,88,80,45,57,57,57], question: [81], standing: Status { value: value }, subjects: [subject], pressures: [[112]], agreement: Agreement { disagreements: [[109,58,58,99]] } };
+}
+
+test preserve_negative_case_ids() -> (result: TestResult) {
+    let report: Report = sample([67,79,78,84,82,65,68,73,67,84,69,68]);
+    let row: ByteWriter = query.project(out.open(), report, [110,101,103,97,116,105,118,101,115], []);
+    let ok: bool = query.equal(out.finish(row), [76,65,66,45,69,88,80,45,57,57,57,32,91,67,79,78,84,82,65,68,73,67,84,69,68,93,32,81,10,32,32,99,111,110,116,114,97,100,105,99,116,101,100,58,32,109,58,58,99,10]);
+    return from_assertion(equals_bool(true, row.ok && ok, 9502));
+}
+
+test unknown_is_inconclusive_but_never_negative() -> (result: TestResult) {
+    let report: Report = sample([85,78,75,78,79,87,78]);
+    let absent: ByteWriter = query.project(out.open(), report, [110,101,103,97,116,105,118,101,115], []);
+    let row: ByteWriter = query.project(out.open(), report, [105,110,99,111,110,99,108,117,115,105,118,101], []);
+    return from_assertion(equals_bool(true, absent.len == 0 && query.equal(out.finish(row), [76,65,66,45,69,88,80,45,57,57,57,32,91,85,78,75,78,79,87,78,93,32,81,10]), 9503));
+}
+
+test exact_subject_fragment_and_pressure() -> (result: TestResult) {
+    let report: Report = sample([83,85,80,80,79,82,84,69,68]);
+    let hit: bool = query.has_subject(report.subjects, [108,97,98,46,111,117,116]);
+    let miss: bool = query.has_subject(report.subjects, [76,65,66]);
+    let row: ByteWriter = query.project(out.open(), report, [112,114,101,115,115,117,114,101,115], []);
+    return from_assertion(equals_bool(true, hit && !miss && query.equal(out.finish(row), [76,65,66,45,69,88,80,45,57,57,57,58,32,112,10]), 9504));
+}
+
+test digest_requires_complete_hex() -> (result: TestResult) {
+    let digest: [byte; 32] = [171; 32];
+    let ok: bool = freshness.digest_matches(digest, [115,104,97,50,53,54,58,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98]);
+    let short: bool = freshness.digest_matches(digest, [115,104,97,50,53,54,58,97,98]);
+    let changed: bool = freshness.digest_matches(digest, [115,104,97,50,53,54,58,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,98,97,97]);
+    return from_assertion(equals_bool(true, ok && !short && !changed, 9505));
+}

@@ -1,7 +1,7 @@
 """Host-side tests for the Lab record machinery.
 
 Record transport, deterministic corpora and Store isolation stay here.
-Agreement and standing tests run natively in tests/lab/comparison_tests.mncs.
+Agreement and standing tests run natively in the comparison and query suites.
 """
 
 from __future__ import annotations
@@ -44,29 +44,6 @@ def test_corpus_inventory_detects_changes(tmp_path, monkeypatch) -> None:
     corpus.unlink()
     with pytest.raises(check.LabError):
         check.check_corpora()
-
-
-def test_query_filters() -> None:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-    from mncs_lab import query
-
-    supported = {"id": "LAB-EXP-901", "question": "q",
-                 "standing": {"value": "SUPPORTED"},
-                 "tally": {}, "subjects": [], "pressures": []}
-    contradicted = {"id": "LAB-EXP-902", "question": "q",
-                    "standing": {"value": "CONTRADICTED"},
-                    "tally": {}, "subjects": [],
-                    "pressures": [],
-                    "agreement": {"disagreements": ["m::c"]}}
-    assert query.summarize(supported)["standing"] == "SUPPORTED"
-    assert query.summarize(contradicted)["id"] == "LAB-EXP-902"
-
-
-def test_sidecars_are_not_records() -> None:
-    from mncs_lab.query import is_record_path
-
-    assert is_record_path(Path("experiments/records/LAB-EXP-001.json"))
-    assert not is_record_path(Path("experiments/records/LAB-EXP-001.store.json"))
 
 
 def test_subject_freshness_levels() -> None:

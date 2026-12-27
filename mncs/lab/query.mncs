@@ -1,0 +1,160 @@
+mncs 0.19;
+
+module mncs.lab.query;
+
+use mncs.std.application.v1 as app;
+use mncs.std.byte_writer.v1 as out;
+
+use mncs.std.byte_search.v1 as search;
+use mncs.std.decimal.v1 as decimal;
+
+record Status { value: [byte; up_to 32] }
+record Subject { repo: [byte; up_to 64], subject_name: [byte; up_to 128], source: [byte; up_to 256], revision: [byte; up_to 64], source_digest: [byte; up_to 96] }
+record Agreement { disagreements: [[byte; up_to 256]; up_to 128] }
+record Report { agreement: Agreement, id: [byte; up_to 64], question: [byte; up_to 512], standing: Status, subjects: [Subject; up_to 32], pressures: [[byte; up_to 256]; up_to 32] }
+
+fn equal(a: [byte; up_to 1024], b: [byte; up_to 1024]) -> (result: bool) {
+    if a.len != b.len { return false; }
+    iterate i over a carrying same: bool = true {
+        next same = same && a[i] == b[i];
+    }
+    return same;
+}
+
+// Only top-level LAB-EXP-*.json documents. Exclude Store sidecars
+// before asking the structured reader to admit an experiment schema.
+fn is_record(name: [byte; up_to 64]) -> (result: bool) {
+    if name.len < 14 { return false; }
+    if !equal(name[0..8], [76,65,66,45,69,88,80,45]) || !equal(name[name.len - 5..name.len], [46,106,115,111,110]) { return false; }
+    if equal(name[name.len - 11..name.len], [46,115,116,111,114,101,46,106,115,111,110]) { return false; }
+    iterate i over name carrying safe: bool = true {
+        next safe = safe && name[i] != 47 && name[i] != 92;
+    }
+    return safe;
+}
+
+fn has_subject(subjects: [Subject; up_to 32], needle: [byte; up_to 64]) -> (result: bool) {
+    if needle.len == 0 { return subjects.len > 0; }
+    let pattern: BytePattern = search.prepare(needle, false);
+    iterate i over subjects carrying found: bool = false {
+        let item: Subject = subjects[i];
+        let hits: SearchState = search.feed<128>(pattern, search.begin(), item.subject_name);
+        next found = found || hits.count > 0;
+    }
+    return found;
+}
+
+fn summary(w: ByteWriter, r: Report) -> (result: ByteWriter) {
+    let prefix: ByteWriter = out.append(out.append(w, r.id), [32,91]);
+    let label: ByteWriter = out.append(out.append(prefix, r.standing.value), [93,32]);
+    return out.put(out.append(label, r.question), 10);
+}
+
+fn project(w: ByteWriter, r: Report, op: [byte; up_to 1024], fragment: [byte; up_to 64]) -> (result: ByteWriter) {
+    if equal(op, [112,114,101,115,115,117,114,101,115]) {
+        iterate i over r.pressures carrying links: ByteWriter = w {
+            let label: ByteWriter = out.append(out.append(links, r.id), [58,32]);
+            next links = out.put(out.append(label, r.pressures[i]), 10);
+        }
+        return links;
+    }
+    if equal(op, [98,121,45,115,117,98,106,101,99,116]) && !has_subject(r.subjects, fragment) { return w; }
+    if equal(op, [105,110,99,111,110,99,108,117,115,105,118,101]) && !equal(r.standing.value, [85,78,75,78,79,87,78]) && !equal(r.standing.value, [73,78,67,79,78,67,76,85,83,73,86,69]) { return w; }
+    if equal(op, [110,101,103,97,116,105,118,101,115]) {
+        if !equal(r.standing.value, [67,79,78,84,82,65,68,73,67,84,69,68]) { return w; }
+        let cases: [[byte; up_to 256]; up_to 128] = r.agreement.disagreements;
+        iterate i over cases carrying lines: ByteWriter = summary(w, r) {
+            next lines = out.put(out.append(out.append(lines, [32,32,99,111,110,116,114,97,100,105,99,116,101,100,58,32]), cases[i]), 10);
+        }
+        return lines;
+    }
+    return summary(w, r);
+}
+
+fn read_report(path: [byte; up_to 1024]) -> (result: Report)
+    capability records
+    effect structured_read authorized_by records
+{
+    let schema: [byte; up_to 64] = [109,110,99,115,45,108,97,98,46,101,120,112,101,114,105,109,101,110,116,45,114,101,99,111,114,100,47,49];
+    // Alias the reserved source word "module" on the wire.
+    let report: Report = structured_project(path, schema, [123,34,115,117,98,106,101,99,116,115,46,42,46,115,117,98,106,101,99,116,95,110,97,109,101,34,58,34,109,111,100,117,108,101,34,125]);
+    return report;
+}
+
+fn append_record(w: ByteWriter, name: [byte; up_to 64], op: [byte; up_to 1024], fragment: [byte; up_to 64]) -> (result: ByteWriter)
+    capability records
+    effect structured_read authorized_by records
+{
+    if !is_record(name) { return w; }
+    let path: ByteWriter = out.append(out.append(out.open(), [101,120,112,101,114,105,109,101,110,116,115,47,114,101,99,111,114,100,115,47]), name);
+    let report: Report = read_report(out.finish(path));
+    if !equal(name[0..name.len - 5], report.id) { return ByteWriter { ..w, ok: false }; }
+    return project(w, report, op, fragment);
+}
+
+// ApplicationExit exposes a 1024-byte stdout window. Read a page without
+// parsing or reserializing the original JSON. An offset at EOF is empty.
+fn show_page(id: [byte; up_to 1024], offset: u64) -> (result: ApplicationExit)
+    capability catalog
+    effect fs_list authorized_by catalog
+    effect fs_read authorized_by catalog
+{
+    let count: u64 = fs_list_count();
+    if count > 64 { return app.failure([99,97,116,97,108,111,103,32,101,120,99,101,101,100,115,32,54,52,32,101,110,116,114,105,101,115,10], 2); }
+    let buf: [byte; 64] = [0; 64];
+    let entries: [byte; up_to 64] = buf[0..count];
+    iterate i over entries carrying found: u64 = count {
+        let name: [byte; up_to 64] = fs_entry_name_at(i);
+        let end: u64 = select(name.len >= 5, name.len -% 5, 0);
+        next found = select(is_record(name) && equal(id, name[0..end]), i, found);
+    }
+    if found == count { return app.failure([117,110,107,110,111,119,110,32,101,120,112,101,114,105,109,101,110,116,10], 1); }
+    let size: u64 = fs_entry_size_at(found);
+    if offset > size { return app.failure([111,102,102,115,101,116,32,98,101,121,111,110,100,32,114,101,99,111,114,100,10], 2); }
+    let available: u64 = size - offset;
+    let length: u64 = select(available > 1024, 1024, available);
+    let blocks: [byte; up_to 64] = buf[0..(length + 63) / 64];
+    iterate j over blocks carrying page: ByteWriter = out.open() {
+        let remaining: u64 = length - j * 64;
+        let chunk: [byte; up_to 64] = fs_read_bytes_at(found, offset + j * 64, select(remaining < 64, remaining, 64));
+        next page = out.append(page, chunk);
+    }
+    if !page.ok || page.len != length { return app.failure([115,104,111,114,116,32,114,101,99,111,114,100,32,114,101,97,100,10], 1); }
+    return app.success(out.finish(page));
+}
+
+fn main(context: ApplicationContext) -> (result: ApplicationExit)
+    capability records
+    capability catalog
+    effect structured_read authorized_by records
+    effect fs_list authorized_by catalog
+    effect fs_read authorized_by catalog
+{
+    if context.argv_count == 0 { return app.failure([101,120,112,101,99,116,101,100,32,113,117,101,114,121,10], 2); }
+    let op: [byte; up_to 1024] = context.argv[0];
+    if equal(op, [115,104,111,119]) {
+        if context.argv_count == 2 { return show_page(context.argv[1], 0); }
+        if context.argv_count != 3 { return app.failure([101,120,112,101,99,116,101,100,32,105,100,32,97,110,100,32,111,112,116,105,111,110,97,108,32,111,102,102,115,101,116,10], 2); }
+        let offset: DecimalState = decimal.parse_u64<1024>(context.argv[2]);
+        if !decimal.accepted(offset) { return app.failure([105,110,118,97,108,105,100,32,111,102,102,115,101,116,10], 2); }
+        return show_page(context.argv[1], offset.value);
+    }
+    let by: bool = equal(op, [98,121,45,115,117,98,106,101,99,116]);
+    if !by && !equal(op, [108,105,115,116]) && !equal(op, [110,101,103,97,116,105,118,101,115]) && !equal(op, [105,110,99,111,110,99,108,117,115,105,118,101]) && !equal(op, [112,114,101,115,115,117,114,101,115]) {
+        return app.failure([117,110,107,110,111,119,110,32,113,117,101,114,121,10], 2);
+    }
+    if context.argv_count != select(by, 2, 1) { return app.failure([119,114,111,110,103,32,97,114,103,117,109,101,110,116,32,99,111,117,110,116,10], 2); }
+    let fragment: [byte; up_to 1024] = context.argv[context.argv_count - 1];
+    if fragment.len > 64 { return app.failure([115,117,98,106,101,99,116,32,102,114,97,103,109,101,110,116,32,101,120,99,101,101,100,115,32,54,52,32,98,121,116,101,115,10], 2); }
+    let buf: [byte; 64] = [0; 64];
+    let bounded: [byte; 64] = copy_span(buf, 0, fragment, 0, fragment.len);
+    let count: u64 = fs_list_count();
+    if count > 64 { return app.failure([99,97,116,97,108,111,103,32,101,120,99,101,101,100,115,32,54,52,32,101,110,116,114,105,101,115,10], 2); }
+    let entries: [byte; up_to 64] = buf[0..count];
+    iterate i over entries carrying w: ByteWriter = out.open() {
+        let name: [byte; up_to 64] = fs_entry_name_at(i);
+        next w = append_record(w, name, op, bounded[0..fragment.len]);
+    }
+    if !w.ok { return app.failure([105,110,118,97,108,105,100,32,114,101,99,111,114,100,32,105,100,101,110,116,105,116,121,32,111,114,32,111,117,116,112,117,116,32,111,118,101,114,102,108,111,119,10], 1); }
+    return app.success(out.finish(w));
+}

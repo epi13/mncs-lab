@@ -111,15 +111,18 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── comparison.mncs        # ordered case batches and integrity-aware standing
 │   ├── outcome.mncs           # hypothesis-standing algebra
 │   ├── variants.mncs          # controlled-comparison (variant integrity)
+│   ├── query.mncs             # bounded record and pressure queries
+│   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
-├── tests/lab/                 # mncs test suites proving the kernels (38 tests)
-├── tests/test_lab.py          # record transport, query and Store tests (7 tests)
+├── applications/              # native catalog and freshness entry points
+├── tests/lab/                 # mncs test suites proving the kernels (38 kernel tests, 5 query tests)
+├── tests/test_lab.py          # record transport and Store tests (5 tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
 │   └── records/               # digest-pinned records + Store sidecars
 ├── evidence/                  # compact per-run observation summaries
-├── scripts/                   # lab_run / lab_check / lab_query
+├── scripts/                   # lab_run / lab_check
 ├── src/mncs_lab/              # host boundary (process/filesystem only, no semantics)
 ├── pressure/
 │   ├── registry.md            # grounded entries (LAB-PRESS-001/002/003)
@@ -149,11 +152,13 @@ python3 scripts/lab_check.py
 # Run only from a clean checkout at the exact revision in the definition.
 python3 scripts/lab_run.py experiments/definitions/LAB-EXP-001.json
 
-# Query prior work instead of repeating it.
-python3 scripts/lab_query.py list
-python3 scripts/lab_query.py by-subject mncs.lab.variants
-python3 scripts/lab_query.py negatives
+# Query checked-in records with the profile 0.19 executor.
+"$MNCS_EXECUTOR" run-app applications/query.json --grant-structured records --grant-fs catalog=experiments/records --step-budget 10000000 -- list
 ```
+
+See [native record queries](docs/experiment-model.md#queryability) for
+filtering, paging and source freshness. The historical 0.18 executor
+remains pinned for the kernel experiments.
 
 ## Comparison and fixture integrity
 
@@ -192,7 +197,7 @@ family-wide declarations in the Commons exchange:
 
 `src/mncs_lab/` and `scripts/` own process/filesystem effects only:
 locating the executor, invoking it, hashing bytes, reading git state,
-writing records, Store publication, bounded queries. Semantics
+writing records and Store publication. The query applications run directly through MNCS. Semantics
 (combination order, controlled pairs, lifecycle, classification) live in
 MNCS and are proven by Test; the host never reimplements them.
 

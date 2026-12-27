@@ -62,3 +62,39 @@ jobs:
           MNCS_LANGUAGE_ROOT: ${{ github.workspace }}/.dependencies/mncs-language
           MNCS_STORE_PYTHON: ${{ github.workspace }}/.dependencies/mncs-store/python
           MNCS_LAB_STORE: ${{ runner.temp }}/mncs-lab-store
+
+  native-queries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mncs-lab
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: mncs-lab
+      - uses: actions/checkout@v4
+        with:
+          repository: epi13/mncs-language
+          ref: f06513c35583ab74258b360ca4a903d9b487f14f
+          path: mncs-language
+      - uses: actions/checkout@v4
+        with:
+          repository: epi13/mncs-stdlib
+          ref: bb5b11a0c95dd9b63d630571734b785b2f315c87
+          path: mncs-stdlib
+      - uses: actions/checkout@v4
+        with:
+          repository: epi13/mncs-test
+          ref: 3fa0a10dd527fcb9419b9781f5d2304b95ed991c
+          path: mncs-test
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build profile 0.19 executor
+        working-directory: mncs-language
+        run: cargo build --release --locked -p mncs-cli
+      - name: Record selection and digest tests
+        run: ../mncs-language/target/release/mncs test tests/lab/query_tests.mncs --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json
+      - name: Read the checked-in catalog
+        run: ../mncs-language/target/release/mncs run-app applications/query.json --grant-structured records --grant-fs catalog=experiments/records --step-budget 10000000 -- list
+      - name: Compare pinned source bytes
+        run: ../mncs-language/target/release/mncs run-app applications/freshness.json --grant-structured records --grant-fs sources=mncs/lab --step-budget 60000000 -- list - experiments/records/LAB-EXP-*.json
