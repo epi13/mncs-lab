@@ -1,0 +1,91 @@
+mncs 0.19;
+
+module mncs.lab.seal;
+
+use mncs.test.identity_pages as ids;
+use mncs.lab.query as query;
+use mncs.lab.freshness as freshness;
+use mncs.test.execution_requests as docs;
+use mncs.std.application.v1 as app;
+
+record Envelope { body: [[byte; up_to 4096]; up_to 1024] }
+record Seal { record_digest: [byte; up_to 96] }
+record Signed { body: Seal }
+
+// Only the top-level digest is omitted. Re-encode the remaining object
+// using sorted, compact ASCII JSON, including unknown extension fields.
+fn fingerprint(parts: [[byte; up_to 4096]; up_to 1024]) -> (result: [byte; 32])
+    capability records
+    effect structured_read authorized_by records
+    effect sha256_digest authorized_by records
+{
+    let stripped: Envelope = structured_decode_project(parts, [], [123,34,98,111,100,121,34,58,123,34,111,98,106,101,99,116,95,112,97,103,101,115,34,58,123,34,111,109,105,116,34,58,91,34,114,101,99,111,114,100,95,100,105,103,101,115,116,34,93,125,125,125]);
+    let wrapped: [[byte; up_to 4096]; up_to 1024] = docs.finish(docs.append(docs.put(docs.start(), [123,34,98,111,100,121,34,58]), stripped.body));
+    let canonical: Envelope = structured_decode_project(wrapped, [], [123,34,98,111,100,121,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
+    let digest: [byte; 32] = sha256_pages(canonical.body);
+    return digest;
+}
+
+fn read(index: u64, size: u64) -> (result: [[byte; up_to 4096]; up_to 1024])
+    capability catalog
+    effect fs_list authorized_by catalog
+    effect fs_read authorized_by catalog
+{
+    let buf: [byte; 1024] = [0; 1024];
+    let blocks: [byte; up_to 1024] = buf[0..(size + 63) / 64];
+    iterate i over blocks carrying doc: Document = docs.put(docs.start(), [123,34,98,111,100,121,34,58]) {
+        let remaining: u64 = size - i * 64;
+        let data: [byte; up_to 64] = fs_read_bytes_at(index, i * 64, select(remaining < 64, remaining, 64));
+        next doc = docs.put(doc, data);
+    }
+    return docs.finish(doc);
+}
+
+fn check(index: u64) -> (result: bool)
+    capability catalog
+    capability records
+    effect fs_list authorized_by catalog
+    effect fs_read authorized_by catalog
+    effect structured_read authorized_by records
+    effect sha256_digest authorized_by records
+{
+    let name: [byte; up_to 64] = fs_entry_name_at(index);
+    if !query.is_record(name) { return true; }
+    let size: u64 = fs_entry_size_at(index);
+    if size == 0 || size > 65408 { return false; }
+    let parts: [[byte; up_to 4096]; up_to 1024] = read(index, size);
+    let signed: Signed = structured_decode_project(parts, [], [123,125]);
+    return freshness.digest_matches(fingerprint(parts), signed.body.record_digest);
+}
+
+fn main(context: ApplicationContext) -> (result: ApplicationExit)
+    capability catalog
+    capability records
+    effect fs_list authorized_by catalog
+    effect fs_read authorized_by catalog
+    effect structured_read authorized_by records
+    effect sha256_digest authorized_by records
+{
+    let count: u64 = fs_list_count();
+    if context.argv_count > 0 {
+        if context.argv_count != 1 || !query.equal(context.argv[0], [100,105,103,101,115,116]) || count != 1 {
+            return app.failure([100,105,103,101,115,116,32,114,101,113,117,105,114,101,115,32,111,110,101,32,105,110,112,117,116,32,102,105,108,101], 2);
+        }
+        let size: u64 = fs_entry_size_at(0);
+        if size == 0 || size > 65408 { return app.failure([114,101,99,111,114,100,32,115,105,122,101,32,111,117,116,32,111,102,32,98,111,117,110,100,115], 1); }
+        return app.success(ids.hex(fingerprint(read(0, size))));
+    }
+    if count > 256 { return app.failure([116,111,111,32,109,97,110,121,32,102,105,108,101,115], 1); }
+    let buf: [byte; 256] = [0; 256];
+    let entries: [byte; up_to 256] = buf[0..count];
+    iterate j over entries carrying found: bool = false {
+        let name: [byte; up_to 64] = fs_entry_name_at(j);
+        next found = found || query.is_record(name);
+    }
+    if !found { return app.failure([110,111,32,101,120,112,101,114,105,109,101,110,116,32,114,101,99,111,114,100,115], 1); }
+    iterate i over entries carrying valid: bool = true {
+        next valid = valid && check(i);
+    }
+    if !valid { return app.failure([114,101,99,111,114,100,32,100,105,103,101,115,116,32,109,105,115,109,97,116,99,104,32,111,114,32,115,105,122,101,32,111,117,116,32,111,102,32,98,111,117,110,100,115], 1); }
+    return app.success([114,101,99,111,114,100,32,100,105,103,101,115,116,115,32,118,101,114,105,102,105,101,100,10]);
+}

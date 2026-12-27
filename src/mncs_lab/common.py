@@ -15,6 +15,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -42,9 +43,18 @@ def digest_file(path: Path) -> str:
 
 
 def digest_record(record: dict) -> str:
-    """Content digest of a record excluding its own ``record_digest`` field."""
-    clone = {k: v for k, v in record.items() if k != "record_digest"}
-    return digest_bytes(canonical_bytes(clone))
+    """Send one record to the profile 0.19 seal application."""
+    cli = os.environ.get("MNCS_LAB_CLI") or str(
+        REPO.parent / "mncs-language/target/release/mncs")
+    with tempfile.TemporaryDirectory(prefix="lab-seal-") as directory:
+        (Path(directory) / "record.json").write_bytes(json.dumps(record).encode("utf-8"))
+        result = run([cli, "run-app", str(REPO / "applications/seal.json"),
+                      "--grant-structured", "records", "--grant-fs", f"catalog={directory}",
+                      "--step-budget", "60000000", "--", "digest"])
+    digest = result.stdout
+    if result.returncode or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+        raise LabError(f"native record digest failed: {result.stderr[-1000:]}")
+    return "sha256:" + digest
 
 
 def find_executor() -> str:

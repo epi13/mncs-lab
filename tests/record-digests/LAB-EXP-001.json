@@ -1,0 +1,13 @@
+{
+  "b": [
+    1,
+    2
+  ],
+  "a": {
+    "y": true,
+    "x": null,
+    "record_digest": "kept"
+  },
+  "text": "café 😀",
+  "record_digest": "sha256:ef4b488e31f85b89f8bef335684700e7b5ad149b4f266d9dcc8f6750f50d6795"
+}

@@ -11,17 +11,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from mncs_lab.common import canonical_bytes, digest_bytes, digest_record
-
-
-def test_record_digest_ignores_itself() -> None:
-    record = {"schema_version": "x", "id": "LAB-EXP-000", "tally": {"a": 1}}
-    first = digest_record(record)
-    record["record_digest"] = first
-    assert digest_record(record) == first
-
 
 def test_canonical_bytes_are_stable() -> None:
+    from mncs_lab.common import canonical_bytes, digest_bytes
+
     left = {"b": [1, 2], "a": {"y": True, "x": None}}
     right = {"a": {"x": None, "y": True}, "b": [1, 2]}
     assert digest_bytes(canonical_bytes(left)) == digest_bytes(canonical_bytes(right))

@@ -14,6 +14,10 @@ Controlled investigations over MNCS behavior as a current MNCS application: type
 ```
 
 ```bash
+../mncs-language/target/release/mncs run-app applications/seal.json --grant-structured records --grant-fs catalog=experiments/records --step-budget 60000000
+```
+
+```bash
 python3 scripts/lab_check.py
 ```
 
@@ -116,10 +120,11 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── outcome.mncs           # hypothesis-standing algebra
 │   ├── variants.mncs          # controlled-comparison (variant integrity)
 │   ├── query.mncs             # bounded record and pressure queries
+│   ├── seal.mncs              # canonical record digest and verification
 │   ├── corpus.mncs            # frozen inventory and byte verification
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
-├── applications/              # native catalog, freshness and corpus checks
+├── applications/              # native catalog, freshness, corpus and digest checks
 ├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 11 query and corpus tests)
 ├── tests/test_lab.py          # record transport and Store tests (5 tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
@@ -187,6 +192,24 @@ empty inventories, manifests over 1024 bytes, more than 256 directory
 entries and JSON inputs over 16 KiB each. The record and Store checks still use
 Python for transport. A historical definition refuses a different checkout
 revision even when the recorded source bytes still match.
+
+## Record digests
+
+The profile 0.19 seal application verifies the records in a directory.
+It reads up to 256 entries and accepts records of 1 to 65,408 bytes.
+The sibling Test and Stdlib libraries supply document pages and byte helpers.
+Only the root `record_digest` is excluded from the compact, key-sorted
+ASCII JSON used for the digest. The fixtures under `tests/record-digests`
+cover equivalent encodings and a nested field with the same name.
+
+```bash
+../mncs-language/target/release/mncs run-app applications/seal.json --grant-structured records --grant-fs catalog=experiments/records --step-budget 60000000
+```
+
+For record creation, grant a directory containing just the input JSON file
+and append `-- digest` to print its 64 hexadecimal digits. The experiment
+runner and Store transport use this mode. Set `MNCS_LAB_CLI` to override
+the sibling release CLI independently of the pinned experiment executor.
 
 ## Current experiments
 

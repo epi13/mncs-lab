@@ -10,12 +10,32 @@ permissions:
 
 jobs:
   lab:
+    defaults:
+      run:
+        working-directory: mncs-lab
     runs-on: ubuntu-latest
     strategy:
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: mncs-lab
+      - uses: actions/checkout@v4
+        with:
+          repository: epi13/mncs-language
+          ref: f06513c35583ab74258b360ca4a903d9b487f14f
+          path: mncs-language
+      - uses: actions/checkout@v4
+        with:
+          repository: epi13/mncs-stdlib
+          ref: bb5b11a0c95dd9b63d630571734b785b2f315c87
+          path: mncs-stdlib
+      - uses: actions/checkout@v4
+        with:
+          repository: epi13/mncs-test
+          ref: 3fa0a10dd527fcb9419b9781f5d2304b95ed991c
+          path: mncs-test
       - name: Checkout pinned family sources
         uses: actions/checkout@v4
         with:
@@ -46,6 +66,9 @@ jobs:
       - name: Build pinned Language CLI and embed library for Store verification
         run: cargo build --release -p mncs-cli -p mncs-embed
         working-directory: .dependencies/mncs-language
+      - name: Build profile 0.19 executor
+        working-directory: mncs-language
+        run: cargo build --release --locked -p mncs-cli
       - name: Ruff
         run: ruff check src scripts tests
       - name: Host tests
@@ -53,7 +76,7 @@ jobs:
       - name: Enforcement boundary
         run: python scripts/lab_check.py
         env:
-          MNCS_EXECUTOR: ${{ github.workspace }}/mncs-executor
+          MNCS_EXECUTOR: ${{ github.workspace }}/mncs-lab/mncs-executor
           MNCS_FAMILY_ROOT: ${{ github.workspace }}/.dependencies
           MNCS_BIN: ${{ github.workspace }}/.dependencies/mncs-language/target/release/mncs
           MNCS_TEST_NATIVE: ${{ github.workspace }}/.dependencies/mncs-test/native
@@ -95,6 +118,10 @@ jobs:
         run: ../mncs-language/target/release/mncs run-app applications/corpus.json --grant-fs fixtures=corpora --step-budget 120000000
       - name: Record selection and digest tests
         run: ../mncs-language/target/release/mncs test tests/lab/query_tests.mncs --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json
+      - name: Verify record digests
+        run: ../mncs-language/target/release/mncs run-app applications/seal.json --grant-structured records --grant-fs catalog=experiments/records --step-budget 60000000
+      - name: Verify record digest vectors
+        run: ../mncs-language/target/release/mncs run-app applications/seal.json --grant-structured records --grant-fs catalog=tests/record-digests --step-budget 60000000
       - name: Read the checked-in catalog
         run: ../mncs-language/target/release/mncs run-app applications/query.json --grant-structured records --grant-fs catalog=experiments/records --step-budget 10000000 -- list
       - name: Compare pinned source bytes

@@ -14,11 +14,12 @@
   "entry": [
     "../mncs-language/target/release/mncs test tests/lab/comparison_tests.mncs --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json",
     "../mncs-language/target/release/mncs run-app applications/corpus.json --grant-fs fixtures=corpora --step-budget 120000000",
+    "../mncs-language/target/release/mncs run-app applications/seal.json --grant-structured records --grant-fs catalog=experiments/records --step-budget 60000000",
     "python3 scripts/lab_check.py"
   ],
   "purpose": "Controlled investigations over MNCS behavior as a current MNCS application: typed experiment definitions, MNCS-native comparison and outcome semantics, Test-proven kernels, canonical execution, digest-pinned records, and grounded language/compiler pressure with reproducers.",
   "repository": "mncs-lab",
   "schema_version": "mncs.project-view/1",
-  "source_identity": "sha256:11e93e45ecbc0f49f5f4bc67905c82ad0e90eed96afd1527d12f84f58cad4334",
+  "source_identity": "sha256:fc145d4e2302f912cf3184b99b12d1cb77cfbeaa698183cca86aeea7b2867e6b",
   "structure": {}
 }
