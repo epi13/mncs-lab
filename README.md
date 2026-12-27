@@ -133,7 +133,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 25 application tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 27 application tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -271,8 +271,7 @@ cover equivalent encodings and a nested field with the same name.
 ```
 
 For record creation, grant a directory containing just the input JSON file
-and append `-- digest` to print its 64 hexadecimal digits. The experiment
-runner and integrity checker use this mode. Use `-- json` for an experiment
+and append `-- digest` to print its 64 hexadecimal digits. Use `-- json` for an experiment
 definition or witness corpus to hash all fields, including any root digest.
 Set `MNCS_LAB_CLI` to override
 the sibling release CLI independently of the pinned experiment executor.
@@ -282,8 +281,11 @@ the sibling release CLI independently of the pinned experiment executor.
 The native publication application accepts a catalog grant containing a
 single record and a relative output filename. It checks the record schema
 and digest before emitting the compact payload and the original spaced
-descriptor as ASCII pages. The Store transport joins the pages, calls the
-embedded Store and compares both byte sequences on readback.
+descriptor as ASCII pages. The Python transport joins the pages and calls
+the embedded Store. The native replay application checks the returned
+domain and compares the descriptor and payload byte for byte. It emits
+a sidecar only for a committed or duplicate write whose logical, content
+and binding IDs agree with those read back from Store.
 
 Replay commits an in-memory snapshot and reopens the same Store without
 calling the sidecar writer. The native replay application compares the

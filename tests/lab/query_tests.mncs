@@ -146,3 +146,22 @@ test expected_failures_are_met_but_have_no_return_value() -> (result: TestResult
     let order: bool = row.unexecuted.len == 2 && query.equal(row.unexecuted[0], [97]) && query.equal(row.unexecuted[1], [122]);
     return from_assertion(equals_bool(true, counts && order && query.equal(row.result_digest, [115,104,97,50,53,54,58,102]), 9524));
 }
+
+test store_receipt_requires_success_and_matching_ids() -> (result: TestResult) {
+    let link: Link = Link { experiment: [65], record_digest: [97; 71], content_id: [98; 64], logical_id: [99; 24], binding_id: [100; 64] };
+    let commit: Commit = Commit { store: [115], generation: 2, code: [67,79,77,77,73,84,84,69,68], expected: link, actual: link };
+    let duplicate: Commit = Commit { ..commit, code: [68,85,80,76,73,67,65,84,69] };
+    let drift: Commit = Commit { ..commit, actual: Link { ..link, logical_id: [100; 24] } };
+    let ok: bool = replay.accepted(commit) && replay.accepted(duplicate) && !replay.accepted(drift);
+    let report: Receipt = replay.receipt(duplicate);
+    let fields: bool = report.sidecar.generation == 2 && query.equal(report.sidecar.commit_code, duplicate.code);
+    return from_assertion(equals_bool(true, ok && fields && !replay.accepted(Commit { ..commit, code: [] }), 9526));
+}
+
+test store_readback_compares_every_page() -> (result: TestResult) {
+    let full: [byte; 4096] = [97; 4096];
+    let original: [[byte; up_to 4096]; up_to 1024] = [full, [98]];
+    let changed: bool = replay.equal_pages(original, [replace(full, 4095, 99), [98]]);
+    let suffix: bool = replay.equal_pages(original, [full, [98,32]]);
+    return from_assertion(equals_bool(true, replay.equal_pages(original, original) && !changed && !suffix, 9527));
+}

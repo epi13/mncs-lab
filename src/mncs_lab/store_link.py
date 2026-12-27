@@ -92,22 +92,50 @@ def _commit(record: dict, store_path: Path) -> dict:
         if not result.committed:
             raise LabError(f"store publication not committed: {result.code}")
         stored = store.get_bound_object(DOMAIN_SCHEMA, record["id"].encode("utf-8"))
-        if stored.descriptor != descriptor:
-            raise LabError("store descriptor drift")
-        if stored.payload != payload:
-            raise LabError("store round-trip payload mismatch")
-        return {
-            "record": record["id"],
-            "record_digest": record["record_digest"],
+        commit = {
+            "schema_version": "mncs-lab.commit/1",
             "store": str(store.path),
             "generation": result.generation,
-            "logical_id": result.logical_id.hex(),
-            "content_id": result.content_id.hex(),
-            "binding_id": result.binding_id.hex(),
-            "commit_code": str(result.code),
+            "code": str(result.code),
+            "expected": _link(result, record["id"], record["record_digest"]),
+            "actual": _link(stored, stored.domain_identity.decode(), record["record_digest"]),
         }
     finally:
         store.close()
+    return _readback(stored, descriptor, payload, commit, publish=True)
+
+
+def _link(obj, identity: str, digest: str) -> dict:
+    return {"experiment": identity, "record_digest": digest, "logical_id": obj.logical_id.hex(),
+            "content_id": obj.content_id.hex(), "binding_id": obj.binding_id.hex()}
+
+
+def _readback(stored, descriptor: bytes, payload: bytes, evidence: dict, *,
+              publish: bool = False) -> dict:
+    readback = {
+        "schema_version": "mncs-lab.readback/1",
+        "domain": stored.domain_schema.decode("ascii"),
+        "sent": {"descriptor": descriptor.decode("ascii"), "payload": payload.decode("ascii")},
+        "received": {"descriptor": stored.descriptor.decode("ascii"),
+                     "payload": stored.payload.decode("ascii")},
+    }
+    with tempfile.TemporaryDirectory(prefix="lab-replay-") as work:
+        (Path(work) / "readback.json").write_bytes(json.dumps(readback).encode())
+        (Path(work) / "evidence.json").write_bytes(json.dumps(evidence).encode())
+        output = ["receipt.json"] if publish else []
+        result = subprocess.run(
+            [application_cli(), "run-app", str(REPO / "applications/replay.json"),
+             "--grant-structured", "records", "--step-budget", "60000000", "--",
+             "readback.json", "evidence.json", *output],
+            cwd=work, capture_output=True, text=True, timeout=600, check=False)
+        if result.returncode:
+            raise LabError(f"native Store readback refused: {result.stderr[-1000:]}")
+        if publish:
+            report = json.loads((Path(work) / "receipt.json").read_bytes())
+            if report.get("schema_version") != "mncs-lab.receipt/1":
+                raise LabError("unexpected Store receipt schema")
+            return report["sidecar"]
+        return evidence["expected"]
 
 
 def _snapshot(path: Path) -> dict:
@@ -133,27 +161,9 @@ def _verify(record_path: Path, store_path: Path, before: dict) -> dict:
     store = EmbeddedStore(store_path)
     try:
         stored = store.get_bound_object(DOMAIN_SCHEMA, record["id"].encode("utf-8"))
-        if stored.descriptor != descriptor:
-            raise LabError(f"{record_path.name}: store descriptor drift")
-        if stored.payload != payload:
-            raise LabError(f"{record_path.name}: store payload drift")
-        actual = {
-            "experiment": stored.domain_identity.decode("utf-8"),
-            "record_digest": record["record_digest"],
-            "logical_id": stored.logical_id.hex(),
-            "binding_id": stored.binding_id.hex(),
-            "content_id": stored.content_id.hex(),
-        }
+        actual = _link(stored, stored.domain_identity.decode(), record["record_digest"])
     finally:
         store.close()
     evidence = {"schema_version": "mncs-lab.replay/1", "before": before,
                 "after": _snapshot(record_path), "expected": sidecar, "actual": actual}
-    with tempfile.TemporaryDirectory(prefix="lab-replay-") as work:
-        (Path(work) / "replay.json").write_text(json.dumps(evidence), encoding="utf-8")
-        result = subprocess.run(
-            [application_cli(), "run-app", str(REPO / "applications/replay.json"),
-             "--grant-structured", "records", "--step-budget", "60000000", "--", "replay.json"],
-            cwd=work, capture_output=True, text=True, timeout=600, check=False)
-        if result.returncode:
-            raise LabError(f"native Store replay refused: {result.stderr[-1000:]}")
-    return sidecar
+    return _readback(stored, descriptor, payload, evidence)
