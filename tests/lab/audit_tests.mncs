@@ -125,3 +125,12 @@ test preflight_binds_outputs_to_a_catalog_id() -> (result: TestResult) {
     let sidecar: bool = preflight.catalog_id([76,65,66,45,69,88,80,45,49,46,115,116,111,114,101]);
     return from_assertion(equals_bool(true, accepted && !directory && !sidecar && !preflight.catalog_id([]), 9536));
 }
+
+test inventory_requires_each_corpus_once() -> (result: TestResult) {
+    let names: [[byte; up_to 128]; up_to 256] = [[97], [98]];
+    let reordered: bool = preflight.same_kernels(names, [[98], [97]]);
+    let partial: bool = preflight.same_kernels(names, [[97]]);
+    let duplicate: bool = preflight.same_kernels(names, [[97], [97]]);
+    let replaced: bool = preflight.same_kernels(names, [[98], [99]]);
+    return from_assertion(equals_bool(true, reordered && !partial && !duplicate && !replaced, 9581));
+}

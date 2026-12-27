@@ -142,7 +142,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 36 application tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 37 application tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -250,7 +250,8 @@ at least two variants with four dimension codes each.
 The runner records the UTC start time in `executed_at`
 and invokes `applications/experiment.json` with the executor path, a
 `mncs-lab.run/1` input and an output path. The input supplies the repository
-root and the kernel names in corpus declaration order. MNCS resolves each
+root and the kernel names in execution order. MNCS requires every key in
+`corpora` exactly once before starting any variant. It resolves each
 source from a unique subject and looks up its corpus in the definition.
 The read-only `fixtures` grant points to `corpora/`. Each input must be a
 direct child of that directory, with a filename of at most 64 bytes and

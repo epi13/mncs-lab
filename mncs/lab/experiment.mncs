@@ -79,6 +79,23 @@ fn freeze(path: [byte; up_to 1024]) -> (result: Frozen)
     return Frozen { pages: data[0..n] };
 }
 
+// Inspect the corpus object as one row to recover all keys. Preserve the
+// requested execution order while requiring a permutation of those keys.
+record CorpusRow { is_object: bool, keys: [[byte; up_to 128]; up_to 256] }
+record CorpusRows { items: [CorpusRow; up_to 1] }
+record Inventory { rows: CorpusRows }
+
+fn complete_inventory(pages: [[byte; up_to 4096]; up_to 1024], kernels: [[byte; up_to 128]; up_to 256]) -> (result: bool)
+    capability records
+    effect structured_read authorized_by records
+{
+    let row: Document = docs.append(docs.put(docs.start(), [123, 34, 114, 111, 119, 115, 34, 58, 91]), pages);
+    let inventory: Inventory = structured_decode_project(docs.finish(docs.put(row, [93])), [], [123, 34, 114, 111, 119, 115, 34, 58, 123, 34, 105, 110, 115, 112, 101, 99, 116, 34, 58, 34, 114, 111, 119, 115, 34, 125, 125]);
+    if inventory.rows.items.len != 1 { return false; }
+    let entry: CorpusRow = inventory.rows.items[0];
+    return entry.is_object && preflight.same_kernels(entry.keys, kernels);
+}
+
 fn resolve(meta: Metadata, subjects: [Subject; up_to 256]) -> (result: Resolved)
     capability fixtures
     capability records
@@ -127,6 +144,7 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
     let admitted: preflight.Definition = structured_decode_project(meta.definition, [], [123,34,115,117,98,106,101,99,116,115,46,42,46,115,117,98,106,101,99,116,95,110,97,109,101,34,58,34,109,111,100,117,108,101,34,44,34,99,111,114,112,111,114,97,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
     let result_state: ApplicationExit = preflight.validate(admitted, preflight.Snapshot { checkouts: meta.checkouts });
     if result_state.exit_code != 0 { return result_state; }
+    if !complete_inventory(admitted.corpora, meta.kernels) { return app.failure([105, 110, 99, 111, 109, 112, 108, 101, 116, 101, 32, 99, 111, 114, 112, 117, 115, 32, 105, 110, 118, 101, 110, 116, 111, 114, 121], 2); }
     let definition: prove.Plan = structured_decode(meta.definition, []);
     let variants: [byte; up_to 1024] = source_for(admitted.subjects, [109,110,99,115,46,108,97,98,46,118,97,114,105,97,110,116,115], meta.root);
     let outcome: [byte; up_to 1024] = source_for(admitted.subjects, [109,110,99,115,46,108,97,98,46,111,117,116,99,111,109,101], meta.root);
