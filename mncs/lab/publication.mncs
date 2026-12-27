@@ -1,0 +1,54 @@
+mncs 0.19;
+
+module mncs.lab.publication;
+
+use mncs.lab.seal as seal;
+use mncs.lab.query as query;
+use mncs.lab.freshness as freshness;
+use mncs.test.execution_requests as docs;
+use mncs.std.application.v1 as app;
+
+record Binding {
+    id: [[byte; up_to 4096]; up_to 1024],
+    record_digest: [[byte; up_to 4096]; up_to 1024]
+}
+record Fields { body: Binding }
+record Source { schema_version: [byte; up_to 64], record_digest: [byte; up_to 96] }
+record Checked { body: Source }
+record Publication {
+    schema_version: [byte; up_to 64],
+    payload: [[byte; up_to 4096]; up_to 1024],
+    descriptor: [[byte; up_to 4096]; up_to 1024]
+}
+
+// The existing Store binding uses spaces in the descriptor but compact
+// JSON in the payload. Preserve both identities on replay.
+fn describe(fields: Binding) -> (result: [[byte; up_to 4096]; up_to 1024]) {
+    let identity: Document = docs.append(docs.put(docs.start(), [123,34,114,101,99,111,114,100,34,58,32]), fields.id);
+    let digest: Document = docs.append(docs.put(identity, [44,32,34,114,101,99,111,114,100,95,100,105,103,101,115,116,34,58,32]), fields.record_digest);
+    return docs.finish(docs.put(digest, [44,32,34,115,99,104,101,109,97,34,58,32,34,109,110,99,115,45,108,97,98,46,101,120,112,101,114,105,109,101,110,116,45,114,101,99,111,114,100,47,49,34]));
+}
+
+fn main(context: ApplicationContext) -> (result: ApplicationExit)
+    capability catalog
+    capability records
+    effect fs_list authorized_by catalog
+    effect fs_read authorized_by catalog
+    effect structured_read authorized_by records
+    effect structured_write authorized_by records
+    effect sha256_digest authorized_by records
+{
+    if context.argv_count != 1 || fs_list_count() != 1 { return app.failure([101,120,112,101,99,116,101,100,32,111,110,101,32,114,101,99,111,114,100,32,97,110,100,32,97,110,32,111,117,116,112,117,116,32,112,97,116,104], 2); }
+    let size: u64 = fs_entry_size_at(0);
+    if size == 0 || size > 65408 { return app.failure([114,101,99,111,114,100,32,115,105,122,101,32,111,117,116,32,111,102,32,98,111,117,110,100,115], 1); }
+    let parts: [[byte; up_to 4096]; up_to 1024] = seal.read(0, size);
+    let input: Checked = structured_decode_project(parts, [], [123,125]);
+    if !query.equal(input.body.schema_version, [109,110,99,115,45,108,97,98,46,101,120,112,101,114,105,109,101,110,116,45,114,101,99,111,114,100,47,49]) { return app.failure([117,110,101,120,112,101,99,116,101,100,32,114,101,99,111,114,100,32,115,99,104,101,109,97], 1); }
+    if !freshness.digest_matches(seal.fingerprint(parts), input.body.record_digest) { return app.failure([114,101,99,111,114,100,32,100,105,103,101,115,116,32,109,105,115,109,97,116,99,104], 1); }
+    let fields: Fields = structured_decode_project(parts, [], [123,34,98,111,100,121,46,105,100,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,44,34,98,111,100,121,46,114,101,99,111,114,100,95,100,105,103,101,115,116,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
+    let payload: Envelope = structured_decode_project(parts, [], [123,34,98,111,100,121,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
+    let schema: [byte; up_to 64] = [109,110,99,115,45,108,97,98,46,112,117,98,108,105,99,97,116,105,111,110,47,49];
+    let report: Publication = Publication { schema_version: schema, payload: payload.body, descriptor: describe(fields.body) };
+    if structured_write(context.argv[0], schema, report) == 0 { return app.failure([99,97,110,110,111,116,32,119,114,105,116,101,32,112,117,98,108,105,99,97,116,105,111,110], 1); }
+    return app.success([]);
+}

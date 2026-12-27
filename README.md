@@ -120,13 +120,14 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── outcome.mncs           # hypothesis-standing algebra
 │   ├── variants.mncs          # controlled-comparison (variant integrity)
 │   ├── query.mncs             # bounded record and pressure queries
+│   ├── publication.mncs       # Store payload and descriptor encoding
 │   ├── seal.mncs              # canonical record digest and verification
 │   ├── corpus.mncs            # frozen inventory and byte verification
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
 ├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 11 query and corpus tests)
-├── tests/test_lab.py          # record transport and Store tests (5 tests)
+├── tests/test_lab.py          # record transport and Store tests (2 tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -208,8 +209,16 @@ cover equivalent encodings and a nested field with the same name.
 
 For record creation, grant a directory containing just the input JSON file
 and append `-- digest` to print its 64 hexadecimal digits. The experiment
-runner and Store transport use this mode. Set `MNCS_LAB_CLI` to override
+runner and integrity checker use this mode. Set `MNCS_LAB_CLI` to override
 the sibling release CLI independently of the pinned experiment executor.
+
+## Store publication
+
+The native publication application accepts a catalog grant containing a
+single record and a relative output filename. It checks the record schema
+and digest before emitting the compact payload and the original spaced
+descriptor as ASCII pages. The Store transport joins the pages, calls the
+embedded Store and compares both byte sequences on readback.
 
 ## Current experiments
 

@@ -42,13 +42,18 @@ def digest_file(path: Path) -> str:
     return digest_bytes(path.read_bytes())
 
 
+def application_cli() -> str:
+    cli = os.environ.get("MNCS_LAB_CLI")
+    if cli:
+        return str(Path(cli).resolve()) if os.path.dirname(cli) else cli
+    return str(REPO.parent / "mncs-language/target/release/mncs")
+
+
 def digest_record(record: dict) -> str:
     """Send one record to the profile 0.19 seal application."""
-    cli = os.environ.get("MNCS_LAB_CLI") or str(
-        REPO.parent / "mncs-language/target/release/mncs")
     with tempfile.TemporaryDirectory(prefix="lab-seal-") as directory:
         (Path(directory) / "record.json").write_bytes(json.dumps(record).encode("utf-8"))
-        result = run([cli, "run-app", str(REPO / "applications/seal.json"),
+        result = run([application_cli(), "run-app", str(REPO / "applications/seal.json"),
                       "--grant-structured", "records", "--grant-fs", f"catalog={directory}",
                       "--step-budget", "60000000", "--", "digest"])
     digest = result.stdout
