@@ -68,7 +68,7 @@ def load_definition(path: Path) -> dict:
 
 
 def run_corpus(executor: str, source: Path, backend: str, corpus: Path,
-               out_dir: Path) -> dict:
+               out_dir: Path, *, subject: tuple[str, str] | None = None) -> dict:
     completed = run([executor, "experiment", "run", str(source),
                      "--backend", backend, "--corpus", str(corpus),
                      "--output-dir", str(out_dir)])
@@ -78,10 +78,11 @@ def run_corpus(executor: str, source: Path, backend: str, corpus: Path,
             f"experiment run failed for {source.name}/{backend}:\n"
             f"{completed.stderr[-2000:]}"
         )
-    return read_observations(corpus, out_dir)
+    labels = (subject[0], backend, subject[1]) if subject else ()
+    return read_observations(corpus, out_dir, labels)
 
 
-def read_observations(corpus: Path, out_dir: Path) -> dict:
+def read_observations(corpus: Path, out_dir: Path, labels: tuple[str, ...] = ()) -> dict:
     """Transport case data without the potentially oversized artifact.bytes_hex."""
     report = json.loads((out_dir / "result.json").read_bytes())
     result = {key: report[key] for key in ("schema_version", "status", "cases")}
@@ -90,12 +91,13 @@ def read_observations(corpus: Path, out_dir: Path) -> dict:
     completed = subprocess.run(
         [application_cli(), "run-app", str(REPO / "applications/observation.json"),
          "--grant-structured", "records", "--step-budget", "60000000", "--",
-         "expected.json", "case-report.json", "observations.json"],
+         "expected.json", "case-report.json", "observations.json", *labels],
         cwd=out_dir, capture_output=True, text=True, check=False, timeout=600)
     if completed.returncode:
         raise LabError(f"{corpus.name}: observation refused: {completed.stderr[-1500:]}")
     summary = json.loads((out_dir / "observations.json").read_bytes())
-    if summary.get("schema_version") != "mncs-lab.observations/1":
+    schema = "mncs-lab.admitted-run/1" if labels else "mncs-lab.observations/1"
+    if summary.get("schema_version") != schema:
         raise LabError("unexpected observation schema")
     return summary
 
@@ -169,21 +171,10 @@ def execute(definition_path: Path, *, records_dir: Path,
             backend = variant["backend"]
             for module, corpus in corpora.items():
                 result = run_corpus(executor, sources[module], backend, corpus,
-                                    workdir / f"{variant['id']}-{module}")
-                detail = result["cases"]
-                unexecuted = sorted(row["case_id"] for row in detail if not row["executed"])
-                observations.append({
-                    "variant": variant["id"],
-                    "backend": backend,
-                    "kernel": module,
-                    "status": result.get("status"),
-                    "cases_total": len(detail),
-                    "cases_met": len(detail),
-                    "unmet": [],
-                    "unexecuted": unexecuted,
-                    "result_digest": "sha256:" + result["result_digest"],
-                })
-                columns.setdefault(module, []).append({"variant": variant["id"], "cases": detail})
+                                    workdir / f"{variant['id']}-{module}",
+                                    subject=(variant["id"], module))
+                observations.append(result["observation"])
+                columns.setdefault(module, []).append({"variant": variant["id"], "cases": result["cases"]})
 
         # Variant integrity: every non-baseline variant must form a
         # controlled pair with the baseline along the intended dimension.

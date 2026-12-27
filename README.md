@@ -133,7 +133,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 23 application tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 24 application tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -197,7 +197,10 @@ result. The transport omits embedded backend artifacts from this view.
 The observer accepts up to 256 cases with nonempty IDs of at most 256 bytes. A failed run, unmet
 expectation, empty inventory, duplicate, missing or unexpected case stops
 admission. The summary contains the execution flag and canonical digest
-of each return, plus the digest of the ordered case list.
+of each return, plus the digest of the ordered case list. When given the
+variant, backend and kernel after the three file arguments, the observer
+also emits the record’s observation row. It counts a matched expected
+failure as met and lists its ID among the sorted unexecuted cases.
 
 The checked-in corpora are the test inputs. Review expected values independently
 before updating `corpora/SHA256SUMS`. The native inventory check requires

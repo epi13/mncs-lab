@@ -135,3 +135,14 @@ test store_replay_binds_original_sidecar() -> (result: TestResult) {
     let wrong_binding: bool = replay.same_link(link, Link { ..link, binding_id: [101; 64] });
     return from_assertion(equals_bool(true, replay.same_link(link, link) && !wrong_record && !wrong_digest && !wrong_content && !wrong_logical && !wrong_binding, 9515));
 }
+
+test expected_failures_are_met_but_have_no_return_value() -> (result: TestResult) {
+    let z: Observation = Observation { case_id: [122], executed: false, returned_digest: [] };
+    let a: Observation = Observation { ..z, case_id: [97] };
+    let b: Observation = Observation { ..z, case_id: [98], executed: true };
+    let summary: Summary = Summary { met: true, schema_version: [], status: [80,65,83,83], cases: [z,b,a], result_digest: [102] };
+    let row: RunObservation = observation.summarize(summary, [118], [98], [107]);
+    let counts: bool = row.cases_met == 3 && row.cases_total == 3 && row.unmet.len == 0;
+    let order: bool = row.unexecuted.len == 2 && query.equal(row.unexecuted[0], [97]) && query.equal(row.unexecuted[1], [122]);
+    return from_assertion(equals_bool(true, counts && order && query.equal(row.result_digest, [115,104,97,50,53,54,58,102]), 9524));
+}

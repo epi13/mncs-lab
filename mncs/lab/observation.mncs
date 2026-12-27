@@ -2,6 +2,8 @@ mncs 0.19;
 
 module mncs.lab.observation;
 
+use mncs.lab.agreement as agreement;
+use mncs.std.byte_writer.v1 as out;
 use mncs.lab.query as query;
 use mncs.test.identity_pages as ids;
 use mncs.std.application.v1 as app;
@@ -42,13 +44,40 @@ fn inventory(expected: [Expected; up_to 256], observed: [Observation; up_to 256]
     return valid;
 }
 
+record RunObservation {
+    variant: [byte; up_to 1024], backend: [byte; up_to 1024], kernel: [byte; up_to 1024],
+    status: [byte; up_to 64], cases_total: u64, cases_met: u64,
+    unmet: [[byte; up_to 256]; up_to 256], unexecuted: [[byte; up_to 256]; up_to 256],
+    result_digest: [byte; up_to 1024]
+}
+record AdmittedRun {
+    schema_version: [byte; up_to 64], observation: RunObservation, cases: [Observation; up_to 256]
+}
+
+// Admission has already verified every expectation. A case can meet an
+// expected failure without returning a value for cross-backend comparison.
+fn summarize(summary: Summary, variant: [byte; up_to 1024], backend: [byte; up_to 1024], kernel: [byte; up_to 1024]) -> (result: RunObservation) {
+    let blank: [byte; up_to 256] = [];
+    let empty: Names = Names { items: [blank; 256], count: 0 };
+    iterate i over summary.cases carrying missing: Names = empty {
+        let row: Observation = summary.cases[i];
+        next missing = select(row.executed, missing, agreement.insert(missing, row.case_id));
+    }
+    let digest: ByteWriter = out.append(out.append(out.open(), [115,104,97,50,53,54,58]), summary.result_digest);
+    return RunObservation {
+        variant: variant, backend: backend, kernel: kernel, status: summary.status,
+        cases_total: summary.cases.len, cases_met: summary.cases.len, unmet: [],
+        unexecuted: agreement.ordered(missing), result_digest: out.finish(digest)
+    };
+}
+
 fn main(context: ApplicationContext) -> (result: ApplicationExit)
     capability records
     effect structured_read authorized_by records
     effect structured_write authorized_by records
     effect sha256_digest authorized_by records
 {
-    if context.argv_count != 3 { return app.failure([101,120,112,101,99,116,101,100,32,99,111,114,112,117,115,44,32,114,101,115,117,108,116,32,97,110,100,32,115,117,109,109,97,114,121], 2); }
+    if context.argv_count != 3 && context.argv_count != 6 { return app.failure([101,120,112,101,99,116,101,100,32,99,111,114,112,117,115,44,32,114,101,115,117,108,116,32,97,110,100,32,115,117,109,109,97,114,121], 2); }
     let corpus: Corpus = structured_read(context.argv[0], [48,46,49]);
     let raw: ResultSet = structured_project(context.argv[1], [48,46,49], [123,34,99,97,115,101,115,46,42,46,114,101,116,117,114,110,101,100,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
     if !query.equal(raw.status, [80,65,83,83]) { return app.failure([101,120,112,101,114,105,109,101,110,116,32,100,105,100,32,110,111,116,32,112,97,115,115], 1); }
@@ -68,6 +97,12 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
     let material: Material = structured_project(context.argv[1], [48,46,49], [123,34,99,97,115,101,115,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
     let schema: [byte; up_to 64] = [109,110,99,115,45,108,97,98,46,111,98,115,101,114,118,97,116,105,111,110,115,47,49];
     let summary: Summary = Summary { met: met, schema_version: schema, status: raw.status, cases: cases, result_digest: ids.hex(sha256_pages(material.cases)) };
+    if context.argv_count == 6 {
+        let item: RunObservation = summarize(summary, context.argv[3], context.argv[4], context.argv[5]);
+        let report: AdmittedRun = AdmittedRun { schema_version: [109,110,99,115,45,108,97,98,46,97,100,109,105,116,116,101,100,45,114,117,110,47,49], observation: item, cases: cases };
+        if structured_write(context.argv[2], report.schema_version, report) == 0 { return app.failure([99,97,110,110,111,116,32,119,114,105,116,101,32,97,100,109,105,116,116,101,100,32,114,117,110], 1); }
+        return app.success([]);
+    }
     if structured_write(context.argv[2], schema, summary) == 0 { return app.failure([99,97,110,110,111,116,32,119,114,105,116,101,32,111,98,115,101,114,118,97,116,105,111,110,115], 1); }
     return app.success([]);
 }
