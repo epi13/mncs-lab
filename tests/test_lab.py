@@ -1,8 +1,4 @@
-"""Host-side tests for the Lab record machinery.
-
-Record transport and Store isolation stay here.
-Agreement and standing tests run natively in the comparison and query suites.
-"""
+"""Store replay must leave the original record and sidecar untouched."""
 
 from __future__ import annotations
 
@@ -10,14 +6,6 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-
-def test_canonical_bytes_are_stable() -> None:
-    from mncs_lab.common import canonical_bytes, digest_bytes
-
-    left = {"b": [1, 2], "a": {"y": True, "x": None}}
-    right = {"a": {"x": None, "y": True}, "b": [1, 2]}
-    assert digest_bytes(canonical_bytes(left)) == digest_bytes(canonical_bytes(right))
 
 
 def test_store_sidecar_check_replays_a_temporary_record_copy(monkeypatch, tmp_path) -> None:

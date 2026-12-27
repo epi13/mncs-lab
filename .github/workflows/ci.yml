@@ -73,6 +73,11 @@ jobs:
         run: ruff check src scripts tests
       - name: Host tests
         run: python -m pytest tests/test_lab.py -q -p no:cacheprovider
+      - name: Execute and admit a complete outcome corpus
+        if: matrix.python-version == '3.11'
+        run: |
+          ./mncs-executor experiment run mncs/lab/outcome.mncs --backend mncs-portable-wasm-mvp --corpus corpora/lab-outcome-corpus.json --output-dir target/outcome
+          ../mncs-language/target/release/mncs run-app applications/observation.json --grant-structured records --step-budget 60000000 -- corpora/lab-outcome-corpus.json target/outcome/result.json target/outcome/observations.json
       - name: Enforcement boundary
         run: python scripts/lab_check.py
         env:

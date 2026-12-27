@@ -1,0 +1,73 @@
+mncs 0.19;
+
+module mncs.lab.observation;
+
+use mncs.lab.query as query;
+use mncs.test.identity_pages as ids;
+use mncs.std.application.v1 as app;
+
+record Expected { id: [byte; up_to 256] }
+record Corpus { cases: [Expected; up_to 256] }
+record ResultCase {
+    case_id: [byte; up_to 256],
+    status: [byte; up_to 64],
+    expectation_met: bool,
+    returned: [[byte; up_to 4096]; up_to 1024]
+}
+record ResultSet { status: [byte; up_to 64], cases: [ResultCase; up_to 256] }
+record Material { cases: [[byte; up_to 4096]; up_to 1024] }
+record Observation { case_id: [byte; up_to 256], executed: bool, returned_digest: [byte; up_to 64] }
+record Summary {
+    met: bool,
+    schema_version: [byte; up_to 64],
+    status: [byte; up_to 64],
+    cases: [Observation; up_to 256],
+    result_digest: [byte; up_to 64]
+}
+
+// Reject duplicated IDs on either side, even when the counts agree.
+// Report order is immaterial to admission, but is part of the case digest.
+fn inventory(expected: [Expected; up_to 256], observed: [Observation; up_to 256]) -> (result: bool) {
+    if expected.len == 0 || expected.len != observed.len { return false; }
+    iterate i over expected carrying valid: bool = true {
+        let name: [byte; up_to 256] = expected[i].id;
+        iterate j over observed carrying hits: u64 = 0 {
+            next hits = hits + select(query.equal(name, observed[j].case_id), 1, 0);
+        }
+        iterate k over expected carrying unique: bool = true {
+            next unique = unique && (i == k || !query.equal(name, expected[k].id));
+        }
+        next valid = valid && unique && hits == 1 && name.len > 0;
+    }
+    return valid;
+}
+
+fn main(context: ApplicationContext) -> (result: ApplicationExit)
+    capability records
+    effect structured_read authorized_by records
+    effect structured_write authorized_by records
+    effect sha256_digest authorized_by records
+{
+    if context.argv_count != 3 { return app.failure([101,120,112,101,99,116,101,100,32,99,111,114,112,117,115,44,32,114,101,115,117,108,116,32,97,110,100,32,115,117,109,109,97,114,121], 2); }
+    let corpus: Corpus = structured_read(context.argv[0], [48,46,49]);
+    let raw: ResultSet = structured_project(context.argv[1], [48,46,49], [123,34,99,97,115,101,115,46,42,46,114,101,116,117,114,110,101,100,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
+    if !query.equal(raw.status, [80,65,83,83]) { return app.failure([101,120,112,101,114,105,109,101,110,116,32,100,105,100,32,110,111,116,32,112,97,115,115], 1); }
+    iterate i over raw.cases carrying met: bool = true {
+        next met = met && raw.cases[i].expectation_met;
+    }
+    if !met { return app.failure([117,110,109,101,116,32,101,120,112,101,114,105,109,101,110,116,32,101,120,112,101,99,116,97,116,105,111,110], 1); }
+    let blank: Observation = Observation { case_id: [], executed: false, returned_digest: [] };
+    iterate j over raw.cases carrying rows: [Observation; 256] = [blank; 256] {
+        let item: ResultCase = raw.cases[j];
+        let digest: [byte; up_to 64] = ids.hex(sha256_pages(item.returned));
+        let row: Observation = Observation { case_id: item.case_id, executed: query.equal(item.status, [114,101,116,117,114,110,101,100]), returned_digest: digest };
+        next rows = replace(rows, j, row);
+    }
+    let cases: [Observation; up_to 256] = rows[0..raw.cases.len];
+    if !inventory(corpus.cases, cases) { return app.failure([105,110,99,111,109,112,108,101,116,101,32,111,114,32,100,117,112,108,105,99,97,116,101,32,99,97,115,101,32,105,110,118,101,110,116,111,114,121], 1); }
+    let material: Material = structured_project(context.argv[1], [48,46,49], [123,34,99,97,115,101,115,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
+    let schema: [byte; up_to 64] = [109,110,99,115,45,108,97,98,46,111,98,115,101,114,118,97,116,105,111,110,115,47,49];
+    let summary: Summary = Summary { met: met, schema_version: schema, status: raw.status, cases: cases, result_digest: ids.hex(sha256_pages(material.cases)) };
+    if structured_write(context.argv[2], schema, summary) == 0 { return app.failure([99,97,110,110,111,116,32,119,114,105,116,101,32,111,98,115,101,114,118,97,116,105,111,110,115], 1); }
+    return app.success([]);
+}

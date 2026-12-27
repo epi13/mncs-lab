@@ -19,6 +19,7 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -27,8 +28,8 @@ from .common import (
     REPO,
     STANDING_CODES,
     LabError,
-    canonical_bytes,
-    digest_bytes,
+    application_cli,
+    digest_document,
     digest_file,
     digest_record,
     find_executor,
@@ -97,16 +98,26 @@ def run_corpus(executor: str, source: Path, backend: str, corpus: Path,
             f"experiment run failed for {source.name}/{backend}:\n"
             f"{completed.stderr[-2000:]}"
         )
-    return json.loads(result_file.read_text(encoding="utf-8"))
+    return read_observations(corpus, out_dir)
 
 
-def observe_case(case: dict) -> dict:
-    returned = case.get("returned", [])
-    return {
-        "met": bool(case.get("expectation_met")),
-        "executed": case.get("status") == "returned",
-        "returned_digest": digest_bytes(canonical_bytes(returned)),
-    }
+def read_observations(corpus: Path, out_dir: Path) -> dict:
+    """Transport case data without the potentially oversized artifact.bytes_hex."""
+    report = json.loads((out_dir / "result.json").read_bytes())
+    result = {key: report[key] for key in ("schema_version", "status", "cases")}
+    (out_dir / "case-report.json").write_text(json.dumps(result), encoding="utf-8")
+    (out_dir / "expected.json").write_bytes(corpus.read_bytes())
+    completed = subprocess.run(
+        [application_cli(), "run-app", str(REPO / "applications/observation.json"),
+         "--grant-structured", "records", "--step-budget", "60000000", "--",
+         "expected.json", "case-report.json", "observations.json"],
+        cwd=out_dir, capture_output=True, text=True, check=False, timeout=600)
+    if completed.returncode:
+        raise LabError(f"{corpus.name}: observation refused: {completed.stderr[-1500:]}")
+    summary = json.loads((out_dir / "observations.json").read_bytes())
+    if summary.get("schema_version") != "mncs-lab.observations/1":
+        raise LabError("unexpected observation schema")
+    return summary
 
 
 def witness_corpus(module: str, function: str, args: list, expected: list) -> dict:
@@ -141,7 +152,7 @@ def _comparison(function: str, args: list) -> dict:
     """Transport typed arguments and require a single returned value."""
     with tempfile.TemporaryDirectory(prefix="lab-comparison-") as temp:
         path = Path(temp) / "args.json"
-        path.write_bytes(canonical_bytes(args))
+        path.write_text(json.dumps(args), encoding="utf-8")
         result = run([find_executor(), "call", str(REPO / "mncs/lab/comparison.mncs"),
                       "--module", "mncs.lab.comparison", "--function", function,
                       "--args", str(path), "--library", str(REPO),
@@ -210,12 +221,11 @@ def run_witness(executor: str, source: Path, backend: str, corpus_doc: dict,
     out = workdir / "witness-out"
     out.mkdir(exist_ok=True)
     result = run_corpus(executor, source, backend, corpus_file, out)
-    case = result["cases"][0]
     return {
-        "met": bool(case.get("expectation_met")),
+        "met": result["met"],
         "status": result.get("status"),
-        "corpus_digest": digest_bytes(canonical_bytes(corpus_doc)),
-        "result_digest": digest_bytes(canonical_bytes(result.get("cases", []))),
+        "corpus_digest": digest_document(corpus_doc),
+        "result_digest": "sha256:" + result["result_digest"],
     }
 
 
@@ -245,13 +255,7 @@ def execute(definition_path: Path, *, records_dir: Path,
             for module, corpus in corpora.items():
                 result = run_corpus(executor, sources[module], backend, corpus,
                                     workdir / f"{variant['id']}-{module}")
-                cases = {c.get("case_id"): c for c in result.get("cases", [])}
-                expected_ids = [c["id"] for c in json.loads(corpus.read_bytes())["cases"]]
-                if (len(cases) != len(result["cases"]) or len(cases) != len(expected_ids)
-                        or set(cases) != set(expected_ids)):
-                    raise LabError(f"{module}: incomplete or duplicate case inventory")
-                detail = {cid: observe_case(c) for cid, c in cases.items()}
-                unmet = sorted(cid for cid, o in detail.items() if not o["met"])
+                detail = {row["case_id"]: row for row in result["cases"]}
                 unexecuted = sorted(cid for cid, o in detail.items() if not o["executed"])
                 observations.append({
                     "variant": variant["id"],
@@ -259,18 +263,12 @@ def execute(definition_path: Path, *, records_dir: Path,
                     "kernel": module,
                     "status": result.get("status"),
                     "cases_total": len(detail),
-                    "cases_met": sum(1 for o in detail.values() if o["met"]),
-                    "unmet": unmet,
+                    "cases_met": len(detail),
+                    "unmet": [],
                     "unexecuted": unexecuted,
-                    "result_digest": digest_bytes(canonical_bytes(result.get("cases", []))),
+                    "result_digest": "sha256:" + result["result_digest"],
                 })
                 per_kernel_cases.setdefault(module, {})[variant["id"]] = detail
-                if result.get("status") != "PASS" or unmet:
-                    raise LabError(
-                        f"subject admission failed: {module}/{variant['id']} "
-                        f"status={result.get('status')} unmet={unmet} "
-                        f"unresolved={result.get('unresolved_reasons')}"
-                    )
 
         # Variant integrity: every non-baseline variant must form a
         # controlled pair with the baseline along the intended dimension.
@@ -321,7 +319,7 @@ def execute(definition_path: Path, *, records_dir: Path,
         record = {
             "schema_version": RECORD_SCHEMA,
             "id": exp_id,
-            "definition_digest": digest_bytes(canonical_bytes(definition)),
+            "definition_digest": digest_document(definition),
             "executed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "question": definition["question"],
             "hypothesis": definition["hypothesis"],

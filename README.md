@@ -120,14 +120,15 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── outcome.mncs           # hypothesis-standing algebra
 │   ├── variants.mncs          # controlled-comparison (variant integrity)
 │   ├── query.mncs             # bounded record and pressure queries
+│   ├── observation.mncs       # case admission and return digests
 │   ├── publication.mncs       # Store payload and descriptor encoding
 │   ├── seal.mncs              # canonical record digest and verification
 │   ├── corpus.mncs            # frozen inventory and byte verification
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 11 query and corpus tests)
-├── tests/test_lab.py          # record transport and Store tests (2 tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 13 query, corpus and observation tests)
+├── tests/test_lab.py          # Store replay isolation test
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -183,8 +184,13 @@ The native comparison consumes ordered batches of up to 32 cases, each
 with up to 256 variant slots. A missing return occupies an empty slot.
 Incomplete rows and empty tallies are UNKNOWN. A disagreement in a complete
 row contradicts the hypothesis even if other rows are incomplete. Invalid
-variant integrity makes the tally inconclusive. The runner rejects case
-inventories that differ from their declared corpus before issuing a record.
+variant integrity makes the tally inconclusive. The native observation application
+reads the declared corpus and the schema, status and cases from the executor
+result. The transport omits embedded backend artifacts from this view.
+The observer accepts up to 256 cases with nonempty IDs of at most 256 bytes. A failed run, unmet
+expectation, empty inventory, duplicate, missing or unexpected case stops
+admission. The summary contains the execution flag and canonical digest
+of each return, plus the digest of the ordered case list.
 
 The checked-in corpora are the test inputs. Review expected values independently
 before updating `corpora/SHA256SUMS`. The native inventory check requires
@@ -209,7 +215,9 @@ cover equivalent encodings and a nested field with the same name.
 
 For record creation, grant a directory containing just the input JSON file
 and append `-- digest` to print its 64 hexadecimal digits. The experiment
-runner and integrity checker use this mode. Set `MNCS_LAB_CLI` to override
+runner and integrity checker use this mode. Use `-- json` for an experiment
+definition or witness corpus to hash all fields, including any root digest.
+Set `MNCS_LAB_CLI` to override
 the sibling release CLI independently of the pinned experiment executor.
 
 ## Store publication

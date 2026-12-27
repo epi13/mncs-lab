@@ -30,16 +30,8 @@ class LabError(RuntimeError):
     pass
 
 
-def canonical_bytes(record: dict) -> bytes:
-    return json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-
-def digest_bytes(data: bytes) -> str:
-    return "sha256:" + hashlib.sha256(data).hexdigest()
-
-
 def digest_file(path: Path) -> str:
-    return digest_bytes(path.read_bytes())
+    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def application_cli() -> str:
@@ -50,15 +42,23 @@ def application_cli() -> str:
 
 
 def digest_record(record: dict) -> str:
-    """Send one record to the profile 0.19 seal application."""
+    return _digest(record, "digest")
+
+
+def digest_document(document: dict) -> str:
+    return _digest(document, "json")
+
+
+def _digest(record: dict, mode: str) -> str:
+    """Send one document to the profile 0.19 seal application."""
     with tempfile.TemporaryDirectory(prefix="lab-seal-") as directory:
         (Path(directory) / "record.json").write_bytes(json.dumps(record).encode("utf-8"))
         result = run([application_cli(), "run-app", str(REPO / "applications/seal.json"),
                       "--grant-structured", "records", "--grant-fs", f"catalog={directory}",
-                      "--step-budget", "60000000", "--", "digest"])
+                      "--step-budget", "60000000", "--", mode])
     digest = result.stdout
     if result.returncode or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
-        raise LabError(f"native record digest failed: {result.stderr[-1000:]}")
+        raise LabError(f"native document digest failed: {result.stderr[-1000:]}")
     return "sha256:" + digest
 
 

@@ -4,6 +4,7 @@ module tests.lab.query_tests;
 
 use mncs.lab.query as query;
 use mncs.lab.corpus as corpus;
+use mncs.lab.observation as observation;
 use mncs.lab.freshness as freshness;
 use mncs.test.assertions;
 use mncs.test.suite;
@@ -95,4 +96,22 @@ test corpus_overflow_cannot_match_a_prefix() -> (result: TestResult) {
     let full: ByteWriter = out.append(out.open(), [97; 1024]);
     let overflow: ByteWriter = out.put(full, 98);
     return from_assertion(equals_bool(false, corpus.matches(overflow, full) || corpus.matches(full, overflow), 9511));
+}
+
+test observation_order_is_independent_of_corpus_order() -> (result: TestResult) {
+    let a: Expected = Expected { id: [97] };
+    let b: Expected = Expected { id: [98] };
+    let x: Observation = Observation { case_id: a.id, executed: true, returned_digest: [] };
+    let y: Observation = Observation { case_id: b.id, executed: false, returned_digest: [] };
+    return from_assertion(equals_bool(true, observation.inventory([a,b], [y,x]), 9512));
+}
+
+test duplicate_case_ids_cannot_mask_an_omission() -> (result: TestResult) {
+    let a: Expected = Expected { id: [97] };
+    let b: Expected = Expected { id: [98] };
+    let x: Observation = Observation { case_id: a.id, executed: true, returned_digest: [] };
+    let y: Observation = Observation { case_id: b.id, executed: true, returned_digest: [] };
+    let repeated: bool = observation.inventory([a,b], [x,x]) || observation.inventory([a,a], [x,y]);
+    let missing: bool = observation.inventory([a,b], [x]) || observation.inventory([], []);
+    return from_assertion(equals_bool(false, repeated || missing, 9513));
 }
