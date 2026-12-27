@@ -156,6 +156,45 @@ fn inspect(index: u64, name: [byte; up_to 64]) -> (result: bool)
     return valid;
 }
 
+record SuiteScope { module: [byte; up_to 128] }
+record SelectionCounts { available_test_count: u64, selected_test_count: u64 }
+record SuiteCounts {
+    total: u64, passed: u64, failed: u64, skipped: u64, unsupported: u64,
+    authority: [byte; up_to 64], verdict: [byte; up_to 32]
+}
+record TestOutcome { status: [byte; up_to 32], verdict: [byte; up_to 32] }
+record KernelReport {
+    classification: [byte; up_to 32], exit_code: u64, verdict: [byte; up_to 32],
+    scope: SuiteScope, selection: SelectionCounts, summary: SuiteCounts,
+    tests: [TestOutcome; up_to 1024]
+}
+
+fn complete_suite(report: KernelReport, expected: [byte; up_to 128]) -> (result: bool) {
+    let counts: SuiteCounts = report.summary;
+    if report.exit_code != 0 || !query.equal(report.scope.module, expected) { return false; }
+    if !query.equal(report.classification, [112,97,115,115,101,100]) || !query.equal(report.verdict, [80,65,83,83]) { return false; }
+    if !query.equal(counts.authority, [110,97,116,105,118,101,95,115,117,105,116,101]) || !query.equal(counts.verdict, [80,65,83,83]) { return false; }
+    if counts.total == 0 || counts.passed != counts.total || counts.failed != 0 || counts.skipped != 0 || counts.unsupported != 0 { return false; }
+    if counts.total != report.tests.len || report.selection.selected_test_count != counts.total || report.selection.available_test_count != counts.total { return false; }
+    iterate i over report.tests carrying valid: bool = true {
+        next valid = valid && query.equal(report.tests[i].status, [112,97,115,115,101,100]) && query.equal(report.tests[i].verdict, [80,65,83,83]);
+    }
+    return valid;
+}
+
+fn suites(context: ApplicationContext) -> (result: bool)
+    capability records
+    effect structured_read authorized_by records
+{
+    let modules: [[byte; up_to 128]; 4] = [[116,101,115,116,115,46,108,97,98,46,111,117,116,99,111,109,101,95,116,101,115,116,115], [116,101,115,116,115,46,108,97,98,46,99,111,109,112,97,114,105,115,111,110,95,116,101,115,116,115], [116,101,115,116,115,46,108,97,98,46,118,97,114,105,97,110,116,95,116,101,115,116,115], [116,101,115,116,115,46,108,97,98,46,115,101,115,115,105,111,110,95,116,101,115,116,115]];
+    if context.argv_count != 4 { return false; }
+    iterate i over modules carrying valid: bool = true {
+        let report: KernelReport = structured_read(context.argv[i], [109,110,99,115,46,116,101,115,116,45,114,101,115,117,108,116,47,49]);
+        next valid = valid && complete_suite(report, modules[i]);
+    }
+    return valid;
+}
+
 fn main(context: ApplicationContext) -> (result: ApplicationExit)
     capability catalog
     capability records
@@ -170,6 +209,9 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
     effect fs_list authorized_by evidence
     effect fs_list authorized_by pressure
 {
+    if context.argv_count > 0 {
+        if !suites(context) { return app.failure([105,110,99,111,109,112,108,101,116,101,32,111,114,32,102,97,105,108,101,100,32,76,97,98,32,107,101,114,110,101,108,32,115,117,105,116,101,115], 1); }
+    }
     let count: u64 = catalog_count();
     if count > 256 || !catalog_fits() { return app.failure([111,118,101,114,115,105,122,101,100,32,99,97,116,97,108,111,103], 1); }
     let buf: [byte; 256] = [0; 256];

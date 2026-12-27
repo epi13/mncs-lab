@@ -133,7 +133,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 24 application tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 25 application tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -243,6 +243,12 @@ covers both. The runner writes the two returned objects to their respective
 record and evidence files.
 
 ## Experiment audit
+
+The check launcher passes the four unmodified kernel test reports to the
+native audit in outcome, comparison, variant and session order. The audit
+checks the module names, full selection, nonempty totals and every verdict.
+A filtered run, skipped test or inconsistent summary fails the check.
+Running the audit without report arguments checks the record catalog alone.
 
 The native audit verifies the record schema, filename, digest, agreement
 counts, standing code and name, and witness results. It resolves each

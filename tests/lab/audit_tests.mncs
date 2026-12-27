@@ -99,3 +99,22 @@ test standing_witness_matches_archived_bytes() -> (result: TestResult) {
     let exact: bool = corpus.ok && query.equal(sha.digest_standard(out.finish(corpus)), expected);
     return from_assertion(equals_bool(true, exact && invalid.len == 0, 9523));
 }
+
+test suite_audit_requires_all_selected_tests_to_pass() -> (result: TestResult) {
+    let pass: [byte; up_to 32] = [80,65,83,83];
+    let passed: [byte; up_to 32] = [112,97,115,115,101,100];
+    let counts: SuiteCounts = SuiteCounts {
+        total: 1, passed: 1, failed: 0, skipped: 0, unsupported: 0,
+        authority: [110,97,116,105,118,101,95,115,117,105,116,101], verdict: pass
+    };
+    let selection: SelectionCounts = SelectionCounts { available_test_count: 1, selected_test_count: 1 };
+    let item: TestOutcome = TestOutcome { status: passed, verdict: pass };
+    let report: KernelReport = KernelReport {
+        classification: passed, exit_code: 0, verdict: pass, scope: SuiteScope { module: [97] },
+        selection: selection, summary: counts, tests: [item]
+    };
+    let filtered: KernelReport = KernelReport { ..report, selection: SelectionCounts { ..selection, available_test_count: 2 } };
+    let failed: KernelReport = KernelReport { ..report, tests: [TestOutcome { ..item, verdict: [70,65,73,76] }] };
+    let ok: bool = audit.complete_suite(report, [97]) && !audit.complete_suite(report, [98]);
+    return from_assertion(equals_bool(true, ok && !audit.complete_suite(filtered, [97]) && !audit.complete_suite(failed, [97]), 9525));
+}
