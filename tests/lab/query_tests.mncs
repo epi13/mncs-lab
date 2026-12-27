@@ -2,6 +2,7 @@ mncs 0.19;
 
 module tests.lab.query_tests;
 
+use mncs.lab.prove as prove;
 use mncs.lab.execute as execute;
 use mncs.lab.query as query;
 use mncs.lab.corpus as corpus;
@@ -187,4 +188,23 @@ test capture_requires_a_pinned_result_header_and_top_level_cases() -> (result: T
     let intact: bool = parts.len == 3 && parts[0] == [123] && parts[1] == prefix && parts[2] == suffix;
     let missing: bool = execute.trailer([first]).len == 0 && execute.trailer([]).len == 0;
     return from_assertion(equals_bool(true, intact && missing, 9529));
+}
+
+test proof_requires_one_met_witness() -> (result: TestResult) {
+    let row: ResultCase = ResultCase { case_id: [119,105,116,110,101,115,115], status: [114,101,116,117,114,110,101,100], expectation_met: true, returned: [] };
+    let good: ResultSet = ResultSet { status: [80,65,83,83], cases: [row] };
+    let wrong: ResultCase = ResultCase { ..row, case_id: [111,116,104,101,114] };
+    let unmet: ResultCase = ResultCase { ..row, expectation_met: false };
+    let size: bool = !prove.matches(ResultSet { ..good, cases: [] }) && !prove.matches(ResultSet { ..good, cases: [row,row] });
+    let identity: bool = !prove.matches(ResultSet { ..good, cases: [wrong] }) && !prove.matches(ResultSet { ..good, cases: [unmet] });
+    let status: bool = !prove.matches(ResultSet { ..good, status: [70,65,73,76] });
+    return from_assertion(equals_bool(true, prove.matches(good) && size && identity && status, 9530));
+}
+
+test proof_keeps_baseline_before_variant() -> (result: TestResult) {
+    let proof: Proof = Proof { met: true, status: [80,65,83,83], corpus_digest: [97], result_digest: [98] };
+    let pair: PairProof = prove.paired(proof, [122], [97]);
+    let ordered: bool = query.equal(pair.pair[0], [122]) && query.equal(pair.pair[1], [97]);
+    let digests: bool = query.equal(pair.corpus_digest, [97]) && query.equal(pair.result_digest, [98]);
+    return from_assertion(equals_bool(true, pair.met && ordered && digests, 9531));
 }

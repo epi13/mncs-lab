@@ -50,6 +50,27 @@ fn trailer(pages: [[byte; up_to 4096]; up_to 1024]) -> (result: [[byte; up_to 40
     return [];
 }
 
+fn launch(context: ApplicationContext, source: [byte; up_to 1024], backend: [byte; up_to 1024], path: [byte; up_to 1024], input: [byte; up_to 1024]) -> (result: [[byte; up_to 4096]; up_to 1024])
+    capability executor
+    effect process_run authorized_by executor
+{
+    let limits: ProcessResourceEnvelope = ProcessResourceEnvelope {
+        memory_high_bytes: 0, memory_max_bytes: 0, swap_max_bytes: 0, has_swap_max: false, process_max: 0
+    };
+    let request: ProcessRequest = ProcessRequest {
+        program: context.argv[0], current_dir: context.current_dir,
+        argv: [[101,120,112,101,114,105,109,101,110,116], [114,117,110], source, [45,45,98,97,99,107,101,110,100], backend,
+               [45,45,99,111,114,112,117,115], path], argv_count: 7,
+        environment: [], environment_count: 0, resources: limits,
+        stdin: input, stdin_chunks: [], stdin_chunk_count: 0,
+        stdout_limit: 4194304, stderr_limit: 4096, deadline_ms: 300000
+    };
+    let capture: ProcessCapture = process_run(request);
+    if !capture.success || !capture.has_exit_code || capture.exit_code != 0 || capture.timed_out
+        || capture.stdout_truncated || capture.stderr_truncated { return []; }
+    return trailer(capture.stdout);
+}
+
 fn main(context: ApplicationContext) -> (result: ApplicationExit)
     capability executor
     capability records
@@ -60,22 +81,8 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
 {
     if context.argv_count != 5 && context.argv_count != 7 { return app.failure([101,120,112,101,99,116,101,100,32,101,120,101,99,117,116,111,114,44,32,115,111,117,114,99,101,44,32,98,97,99,107,101,110,100,44,32,99,111,114,112,117,115,44,32,114,101,112,111,114,116,32,97,110,100,32,111,112,116,105,111,110,97,108,32,118,97,114,105,97,110,116,32,97,110,100,32,107,101,114,110,101,108], 2); }
     let corpus: Corpus = structured_read(context.argv[3], [48,46,49]);
-    let limits: ProcessResourceEnvelope = ProcessResourceEnvelope {
-        memory_high_bytes: 0, memory_max_bytes: 0, swap_max_bytes: 0, has_swap_max: false, process_max: 0
-    };
-    let request: ProcessRequest = ProcessRequest {
-        program: context.argv[0], current_dir: context.current_dir,
-        argv: [[101,120,112,101,114,105,109,101,110,116], [114,117,110], context.argv[1], [45,45,98,97,99,107,101,110,100], context.argv[2],
-               [45,45,99,111,114,112,117,115], context.argv[3], [45,45,111,117,116,112,117,116,45,100,105,114], [97,114,116,105,102,97,99,116,115]], argv_count: 9,
-        environment: [], environment_count: 0, resources: limits,
-        stdin: [], stdin_chunks: [], stdin_chunk_count: 0,
-        stdout_limit: 4194304, stderr_limit: 4096, deadline_ms: 300000
-    };
-    let capture: ProcessCapture = process_run(request);
-    if !capture.success || !capture.has_exit_code || capture.exit_code != 0 || capture.timed_out
-        || capture.stdout_truncated || capture.stderr_truncated { return app.failure([105,110,99,111,109,112,108,101,116,101,32,101,120,112,101,114,105,109,101,110,116,32,112,114,111,99,101,115,115], 1); }
-    let body: [[byte; up_to 4096]; up_to 1024] = trailer(capture.stdout);
-    if body.len == 0 { return app.failure([117,110,101,120,112,101,99,116,101,100,32,101,120,112,101,114,105,109,101,110,116,32,114,101,115,117,108,116,32,108,97,121,111,117,116], 1); }
+    let body: [[byte; up_to 4096]; up_to 1024] = launch(context, context.argv[1], context.argv[2], context.argv[3], []);
+    if body.len == 0 { return app.failure([105,110,99,111,109,112,108,101,116,101,32,112,114,111,99,101,115,115,32,111,114,32,117,110,101,120,112,101,99,116,101,100,32,101,120,112,101,114,105,109,101,110,116,32,114,101,115,117,108,116,32,108,97,121,111,117,116], 1); }
     let raw: ResultSet = structured_decode_project(body, [], [123,34,99,97,115,101,115,46,42,46,114,101,116,117,114,110,101,100,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
     let material: Material = structured_decode_project(body, [], [123,34,99,97,115,101,115,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
     if context.argv_count == 7 {

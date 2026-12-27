@@ -121,6 +121,7 @@ proof-aware introspection, pressure. Against today's architecture:
 .
 ├── mncs/lab/                  # MNCS-native semantics (the canonical Lab)
 │   ├── evidence.mncs          # assemble and seal the record and observation summary
+│   ├── prove.mncs             # execute and verify pair and standing witnesses
 │   ├── witness.mncs           # canonical executor inputs for both witness kinds
 │   ├── preflight.mncs         # definition, checkout and source admission
 │   ├── suites.mncs            # run and verify all four kernel suites
@@ -139,7 +140,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 29 application tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 31 application tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -243,9 +244,15 @@ at least two variants with four dimension codes each.
 The native witness application reads a definition and a nonzero variant
 index to build the controlled-pair request. In `standing` mode it reads
 the comparison report and checks the finite label against its code.
-Both modes emit the exact executor corpus and its digest. The runner
-passes those bytes directly to the pinned executor. Native tests compare
-both digests with the ones recorded in LAB-EXP-001.
+Both modes emit the executor corpus and its digest for inspection.
+
+During a run, the native prove application sends those same bytes to the
+pinned executor through standard input using Linux `/dev/stdin`. It checks
+each non-baseline variant against the baseline in definition order, then
+checks the standing against the observed tally. It requires a passing
+result with exactly one matched case named `witness`. Only after all
+checks pass does it write the ordered pairs and their corpus and result
+digests together with the standing witness.
 
 ## Compact evidence
 

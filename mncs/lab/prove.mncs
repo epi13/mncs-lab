@@ -1,0 +1,91 @@
+mncs 0.19;
+
+module mncs.lab.prove;
+
+use mncs.lab.execute as execute;
+use mncs.lab.observation as observation;
+use mncs.lab.witness as witness;
+use mncs.lab.query as query;
+use mncs.std.application.v1 as app;
+use mncs.std.byte_writer.v1 as out;
+use mncs.test.identity_pages as ids;
+
+record VariantSpec { id: [byte; up_to 128], backend: [byte; up_to 128], codes: [u64; 4] }
+record Plan { intended_dimension: u64, variants: [VariantSpec; up_to 256] }
+record Proof {
+    met: bool, status: [byte; up_to 64],
+    corpus_digest: [byte; up_to 1024], result_digest: [byte; up_to 1024]
+}
+record PairProof {
+    met: bool, status: [byte; up_to 64], pair: [[byte; up_to 128]; 2],
+    corpus_digest: [byte; up_to 1024], result_digest: [byte; up_to 1024]
+}
+record Proofs {
+    schema_version: [byte; up_to 64],
+    integrity_witnesses: [PairProof; up_to 256], standing_witness: Proof
+}
+
+fn rejected() -> (result: Proof) {
+    return Proof { met: false, status: [], corpus_digest: [], result_digest: [] };
+}
+
+fn digest(value: [byte; 32]) -> (result: [byte; up_to 1024]) {
+    return out.finish(out.append(out.append(out.open(), [115,104,97,50,53,54,58]), ids.hex(value)));
+}
+
+// Both generated corpora contain exactly one expected case named witness.
+fn matches(raw: ResultSet) -> (result: bool) {
+    if raw.cases.len != 1 || !query.equal(raw.status, [80,65,83,83]) { return false; }
+    return raw.cases[0].expectation_met && query.equal(raw.cases[0].case_id, [119,105,116,110,101,115,115]);
+}
+
+fn check(context: ApplicationContext, source: [byte; up_to 1024], backend: [byte; up_to 128], w: ByteWriter) -> (result: Proof)
+    capability executor
+    capability records
+    effect process_run authorized_by executor
+    effect structured_read authorized_by records
+    effect sha256_digest authorized_by records
+{
+    if !w.ok || w.len == 0 { return rejected(); }
+    let corpus: [byte; up_to 1024] = out.finish(w);
+    let body: [[byte; up_to 4096]; up_to 1024] = execute.launch(context, source, backend, [47,100,101,118,47,115,116,100,105,110], corpus);
+    if body.len == 0 { return rejected(); }
+    let raw: ResultSet = structured_decode_project(body, [], [123,34,99,97,115,101,115,46,42,46,114,101,116,117,114,110,101,100,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
+    if !matches(raw) { return rejected(); }
+    let material: Material = structured_decode_project(body, [], [123,34,99,97,115,101,115,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
+    let pages: [[byte; up_to 4096]; up_to 1024] = [corpus];
+    return Proof { met: true, status: raw.status, corpus_digest: digest(sha256_pages(pages)), result_digest: digest(sha256_pages(material.cases)) };
+}
+
+fn paired(proof: Proof, a: [byte; up_to 128], b: [byte; up_to 128]) -> (result: PairProof) {
+    return PairProof { met: proof.met, status: proof.status, pair: [a,b], corpus_digest: proof.corpus_digest, result_digest: proof.result_digest };
+}
+
+fn main(context: ApplicationContext) -> (result: ApplicationExit)
+    capability executor
+    capability records
+    effect process_run authorized_by executor
+    effect structured_read authorized_by records
+    effect structured_write authorized_by records
+    effect sha256_digest authorized_by records
+{
+    if context.argv_count != 6 { return app.failure([101,120,112,101,99,116,101,100,32,101,120,101,99,117,116,111,114,44,32,118,97,114,105,97,110,116,115,32,115,111,117,114,99,101,44,32,111,117,116,99,111,109,101,32,115,111,117,114,99,101,44,32,100,101,102,105,110,105,116,105,111,110,44,32,97,110,97,108,121,115,105,115,32,97,110,100,32,111,117,116,112,117,116], 2); }
+    let plan: Plan = structured_read(context.argv[3], [109,110,99,115,45,108,97,98,46,101,120,112,101,114,105,109,101,110,116,45,100,101,102,105,110,105,116,105,111,110,47,49]);
+    let decision: Decision = structured_read(context.argv[4], [109,110,99,115,45,108,97,98,46,97,110,97,108,121,115,105,115,47,49]);
+    if plan.variants.len < 2 || plan.intended_dimension >= 4 { return app.failure([105,110,118,97,108,105,100,32,118,97,114,105,97,110,116,32,112,108,97,110], 1); }
+    let base: VariantSpec = plan.variants[0];
+    let others: [VariantSpec; up_to 256] = plan.variants[1..plan.variants.len];
+    let blank: PairProof = paired(rejected(), [], []);
+    iterate i over others carrying pairs: [PairProof; 256] = [blank; 256] {
+        let variant: VariantSpec = others[i];
+        let w: ByteWriter = witness.pair(plan.intended_dimension, base.codes, variant.codes);
+        let proof: Proof = check(context, context.argv[1], base.backend, w);
+        if !proof.met { return app.failure([118,97,114,105,97,110,116,32,119,105,116,110,101,115,115,32,102,97,105,108,101,100], 1); }
+        next pairs = replace(pairs, i, paired(proof, base.id, variant.id));
+    }
+    let standing: Proof = check(context, context.argv[2], base.backend, witness.standing(decision));
+    if !standing.met { return app.failure([115,116,97,110,100,105,110,103,32,119,105,116,110,101,115,115,32,102,97,105,108,101,100], 1); }
+    let report: Proofs = Proofs { schema_version: [109,110,99,115,45,108,97,98,46,112,114,111,111,102,115,47,49], integrity_witnesses: pairs[0..others.len], standing_witness: standing };
+    if structured_write(context.argv[5], report.schema_version, report) == 0 { return app.failure([99,97,110,110,111,116,32,119,114,105,116,101,32,112,114,111,111,102,115], 1); }
+    return app.success([]);
+}

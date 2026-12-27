@@ -53,16 +53,16 @@ hypothesis/question
   -> subject admission (every variant green on its own corpus, else abort)
   -> execution (canonical toolchain: experiment run / mncs test)
   -> observations (per-variant, per-case: met, executed, returned digest)
-  -> variant-integrity witness (controlled4 in MNCS; failure -> INCONCLUSIVE)
   -> agreement analysis (byte-compared returned values)
+  -> variant-integrity witnesses (controlled4 for each baseline pair)
   -> standing rule -> classify witness (mncs.lab.outcome in MNCS)
   -> digest-pinned record (+ optional Store publication sidecar)
   -> pressure linkage where a gap was exposed
 ```
 
-Two MNCS executions guard every record: the integrity witness and the
-standing witness. If MNCS disagrees with the recorded conclusion, the run
-fails closed instead of writing the record.
+The native prove application executes one integrity witness per baseline
+pair and one standing witness. A failed or missing witness stops the run
+before it writes a record.
 
 ## Subjects must be green first
 
