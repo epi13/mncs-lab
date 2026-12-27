@@ -1,0 +1,40 @@
+mncs 0.19;
+
+module mncs.lab.replay_plan;
+
+use mncs.lab.query as query;
+use mncs.std.application.v1 as app;
+
+record Selection { names: [[byte; up_to 64]; 64], count: u64 }
+record ReplayPlan { schema_version: [byte; up_to 64], names: [[byte; up_to 64]; up_to 64] }
+
+fn paired(name: [byte; up_to 64], candidate: [byte; up_to 64]) -> (result: bool) {
+    if !query.is_record(name) || candidate.len != name.len + 6 { return false; }
+    let stem: u64 = name.len - 5;
+    return query.equal(name[0..stem], candidate[0..stem])
+        && query.equal(candidate[stem..candidate.len], [46,115,116,111,114,101,46,106,115,111,110]);
+}
+
+fn main(context: ApplicationContext) -> (result: ApplicationExit)
+    capability catalog
+    capability records
+    effect fs_list authorized_by catalog
+    effect structured_write authorized_by records
+{
+    let n: u64 = fs_list_count();
+    if context.argv_count != 1 || n > 64 { return app.failure([101,120,112,101,99,116,101,100,32,111,117,116,112,117,116,32,97,110,100,32,97,116,32,109,111,115,116,32,54,52,32,101,110,116,114,105,101,115], 2); }
+    let pad: [byte; 64] = [0; 64];
+    let blank: [byte; up_to 64] = [];
+    let entries: [byte; up_to 64] = pad[0..n];
+    iterate i over entries carrying chosen: Selection = Selection { names: [blank; 64], count: 0 } {
+        let name: [byte; up_to 64] = fs_entry_name_at(i);
+        iterate j over entries carrying found: bool = false {
+            next found = found || paired(name, fs_entry_name_at(j));
+        }
+        next chosen = select(found, Selection { names: replace(chosen.names, chosen.count, name), count: chosen.count + 1 }, chosen);
+    }
+    if chosen.count == 0 { return app.failure([110,111,32,112,97,105,114,101,100,32,83,116,111,114,101,32,114,101,99,111,114,100,115], 1); }
+    let plan: ReplayPlan = ReplayPlan { schema_version: [109,110,99,115,45,108,97,98,46,114,101,112,108,97,121,45,112,108,97,110,47,49], names: chosen.names[0..chosen.count] };
+    if structured_write(context.argv[0], plan.schema_version, plan) == 0 { return app.failure([99,97,110,110,111,116,32,119,114,105,116,101,32,114,101,112,108,97,121,32,112,108,97,110], 1); }
+    return app.success([]);
+}

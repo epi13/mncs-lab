@@ -1,0 +1,11 @@
+{
+  "schema_version": "mncs.native-application/1",
+  "application_identity": "mncs-lab.replay_plan",
+  "source": "../mncs/lab/replay_plan.mncs",
+  "module": "mncs.lab.replay_plan",
+  "entry_function": "main",
+  "profile": "0.19",
+  "libraries": ["..", "../../mncs-stdlib/library"],
+  "environment_keys": [],
+  "required_capabilities": ["records", "catalog"]
+}

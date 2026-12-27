@@ -10,6 +10,7 @@ use mncs.lab.query as query;
 use mncs.lab.corpus as corpus;
 use mncs.lab.observation as observation;
 use mncs.lab.replay as replay;
+use mncs.lab.replay_plan as replay_plan;
 use mncs.lab.freshness as freshness;
 use mncs.test.assertions;
 use mncs.test.suite;
@@ -255,4 +256,13 @@ test kernel_source_requires_one_matching_subject() -> (result: TestResult) {
     let absent: bool = experiment.source_for([b], [97], [114]).len == 0;
     let oversized: bool = experiment.source_for([a], [97], [114; 1024]).len == 0;
     return from_assertion(equals_bool(true, query.equal(path, [114,47,121]) && duplicate && absent && oversized, 9535));
+}
+
+test replay_requires_the_exact_record_sidecar_pair() -> (result: TestResult) {
+    let name: [byte; up_to 64] = [76,65,66,45,69,88,80,45,48,48,49,46,106,115,111,110];
+    let sidecar: [byte; up_to 64] = [76,65,66,45,69,88,80,45,48,48,49,46,115,116,111,114,101,46,106,115,111,110];
+    let other: [byte; up_to 64] = [76,65,66,45,69,88,80,45,48,48,50,46,115,116,111,114,101,46,106,115,111,110];
+    let ok: bool = replay_plan.paired(name, sidecar) && !replay_plan.paired(name, other)
+        && !replay_plan.paired(sidecar, name) && !replay_plan.paired(name, []) && !replay_plan.paired([], []);
+    return from_assertion(equals_bool(true, ok, 9599));
 }

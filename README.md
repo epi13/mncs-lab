@@ -370,7 +370,10 @@ source and sidecar bytes before and after replay. It also checks the
 experiment ID and record digest, plus the logical, content and binding
 IDs returned by Store. Paths and generation numbers can differ in a fresh
 Store. The native suite exercises mutation and identity failures, and the
-enforcement command replays both checked-in records.
+enforcement command replays both checked-in records. The native
+`replay_plan` application pairs each top-level record with its exact
+`.store.json` sidecar before opening Store. It rejects catalogs with no
+pairs or more than 64 entries. Unpublished records are skipped.
 
 ## Current experiments
 

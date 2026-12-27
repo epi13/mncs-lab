@@ -175,9 +175,15 @@ if __name__ == "__main__":
     configured = os.environ.get("MNCS_LAB_STORE")
     with tempfile.TemporaryDirectory(prefix="lab-store-check-") as work:
         store = Path(configured).expanduser() if configured else Path(work) / "store"
-        for record in sorted((REPO / "experiments/records").glob("LAB-EXP-*.json")):
-            if record.name.endswith(".store.json") or not record.with_suffix(".store.json").is_file():
-                continue
+        plan = subprocess.run(
+            [application_cli(), "run-app", str(REPO / "applications/replay_plan.json"),
+             "--grant-fs", f"catalog={REPO / 'experiments/records'}",
+             "--grant-structured", "records", "--step-budget", "10000000", "--", "plan.json"],
+            cwd=work, capture_output=True, text=True, timeout=600, check=False)
+        if plan.returncode:
+            raise LabError(f"native replay selection failed: {plan.stderr[-1000:]}")
+        for name in json.loads((Path(work) / "plan.json").read_bytes())["names"]:
+            record = REPO / "experiments/records" / name
             replay_record(record, store)
             print(f"{record.name}: store round-trip ok")
     print("Store replay passed")
