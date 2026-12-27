@@ -26,9 +26,9 @@ observations, but the hypothesis/observation/conclusion record is Lab's own.
 - session interaction policy (`mncs/lab/session.mncs`): fragment
   lifecycle, generation discipline, reset matrix — the policy a future
   compiler session API must satisfy (see LAB-PRESS-001);
-- execution of definitions (`scripts/lab_run.py` → `src/mncs_lab/`):
-  subject admission, integrity/standing witnesses executed in MNCS,
-  digest-pinned records;
+- execution of admitted definitions through `applications/experiment.json`,
+  including subject runs, agreement, integrity and standing witnesses,
+  and digest-pinned records;
 - pressure generation with reproducers (`pressure/`).
 
 ## What Lab does not own

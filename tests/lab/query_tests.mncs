@@ -4,6 +4,7 @@ module tests.lab.query_tests;
 
 use mncs.lab.prove as prove;
 use mncs.lab.schedule as schedule;
+use mncs.lab.experiment as experiment;
 use mncs.lab.execute as execute;
 use mncs.lab.query as query;
 use mncs.lab.corpus as corpus;
@@ -143,7 +144,7 @@ test expected_failures_are_met_but_have_no_return_value() -> (result: TestResult
     let z: Observation = Observation { case_id: [122], executed: false, returned_digest: [] };
     let a: Observation = Observation { ..z, case_id: [97] };
     let b: Observation = Observation { ..z, case_id: [98], executed: true };
-    let summary: Summary = Summary { met: true, schema_version: [], status: [80,65,83,83], cases: [z,b,a], result_digest: [102] };
+    let summary: observation.Summary = observation.Summary { met: true, schema_version: [], status: [80,65,83,83], cases: [z,b,a], result_digest: [102] };
     let row: RunObservation = observation.summarize(summary, [118], [98], [107]);
     let counts: bool = row.cases_met == 3 && row.cases_total == 3 && row.unmet.len == 0;
     let order: bool = row.unexecuted.len == 2 && query.equal(row.unexecuted[0], [97]) && query.equal(row.unexecuted[1], [122]);
@@ -233,4 +234,15 @@ test schedule_groups_columns_without_reordering_observations() -> (result: TestR
     let order: bool = request.observations.len == 4 && query.equal(request.observations[2].kernel, [122]);
     let grouped: bool = query.equal(request.kernels[0].columns[1].variant, [98]) && request.kernels[1].columns[0].variant.len == 0;
     return from_assertion(equals_bool(true, order && grouped, 9533));
+}
+
+test experiment_uses_definition_order_and_backends() -> (result: TestResult) {
+    let first: VariantSpec = VariantSpec { id: [122], backend: [99], codes: [0,0,0,0] };
+    let second: VariantSpec = VariantSpec { id: [97], backend: [100], codes: [1,0,0,0] };
+    let plan: prove.Plan = prove.Plan { intended_dimension: 0, variants: [first,second] };
+    let task: Task = Task { kernel: [107], source: [115], corpus: [99] };
+    let run: Schedule = experiment.schedule_for(plan, [task]);
+    let order: bool = query.equal(run.variants[0].id, first.id) && query.equal(run.variants[1].id, second.id);
+    let backends: bool = query.equal(run.variants[0].backend, first.backend) && query.equal(run.variants[1].backend, second.backend);
+    return from_assertion(equals_bool(true, schedule.valid(run) && order && backends, 9534));
 }

@@ -1,0 +1,11 @@
+{
+  "schema_version": "mncs.native-application/1",
+  "application_identity": "mncs-lab.experiment",
+  "source": "../mncs/lab/experiment.mncs",
+  "module": "mncs.lab.experiment",
+  "entry_function": "main",
+  "profile": "0.19",
+  "libraries": ["..", "../../mncs-test/native", "../../mncs-stdlib/library"],
+  "environment_keys": [],
+  "required_capabilities": ["records", "executor"]
+}

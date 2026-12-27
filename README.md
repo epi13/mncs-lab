@@ -132,6 +132,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── variants.mncs          # controlled-comparison (variant integrity)
 │   ├── query.mncs             # bounded record and pressure queries
 │   ├── execute.mncs           # launch and capture pinned corpus runs
+│   ├── experiment.mncs       # run an admitted experiment through record sealing
 │   ├── schedule.mncs          # run the variant and kernel matrix
 │   ├── observation.mncs       # case admission and return digests
 │   ├── replay.mncs            # Store binding and replay isolation
@@ -141,7 +142,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 33 application tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 34 application tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -242,14 +243,21 @@ at least two variants with four dimension codes each.
 
 ## Experiment scheduling
 
-The runner stages each corpus once. The native schedule application reads
-the ordered variants and kernel tasks from a `mncs-lab.schedule/1` file.
+After preflight the runner stages each corpus once and records the UTC
+start time in `executed_at`. It invokes `applications/experiment.json`
+with the executor path, a `mncs-lab.run/1` input and an output path.
+The native application reads the definition once and passes observations,
+agreement and witnesses to the record assembler in memory. Only a
+successful experiment produces a report.
+
+The standalone schedule application also accepts ordered variants and
+kernel tasks in a `mncs-lab.schedule/1` file.
 It checks for empty or duplicated IDs and requires at least two variants
 and one kernel. Each dimension is bounded at 256 entries, with at most
 4,096 runs in total. The process and application budgets still apply.
 
 The scheduler runs all kernels for each variant in declaration order.
-It writes a comparison request only after every run passes observation
+It builds a comparison request only after every run passes observation
 admission. The record keeps that execution order. The comparison uses
 one column per variant for each kernel, drawn from the same results.
 
@@ -270,7 +278,7 @@ digests together with the standing witness.
 
 ## Compact evidence
 
-The evidence application reads a single execution bundle from the catalog
+The standalone evidence application reads one execution bundle from the catalog
 grant (up to 65,408 bytes). It combines the definition, analysis, observations,
 witnesses, timestamp and toolchain metadata into an experiment record.
 The definition digest includes extension fields. Absent pressures become

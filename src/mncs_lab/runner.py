@@ -65,20 +65,6 @@ def load_definition(path: Path) -> dict:
     return definition
 
 
-def analyze_agreement(workdir: Path) -> dict:
-    result = subprocess.run(
-        [application_cli(), "run-app", str(REPO / "applications/agreement.json"),
-         "--grant-structured", "records", "--step-budget", "60000000", "--",
-         "comparison.json", "analysis.json"],
-        cwd=workdir, capture_output=True, text=True, timeout=600, check=False)
-    if result.returncode:
-        raise LabError(f"native comparison failed: {result.stderr[-1500:]}")
-    report = json.loads((workdir / "analysis.json").read_bytes())
-    if report.get("schema_version") != "mncs-lab.analysis/1":
-        raise LabError("unexpected comparison schema")
-    return report
-
-
 def execute(definition_path: Path, *, records_dir: Path,
             evidence_dir: Path, persist: bool = False,
             store_path: Path | None = None) -> Path:
@@ -99,37 +85,12 @@ def execute(definition_path: Path, *, records_dir: Path,
             corpus = f"corpus-{index}.json"
             (workdir / corpus).write_bytes((REPO / path).read_bytes())
             tasks.append({"kernel": module, "source": str(sources[module]), "corpus": corpus})
-        schedule = {"schema_version": "mncs-lab.schedule/1",
-                    "variants": definition["variants"], "tasks": tasks}
-        (workdir / "schedule.json").write_bytes(json.dumps(schedule).encode())
-        executed = subprocess.run(
-            [application_cli(), "run-app", str(REPO / "applications/schedule.json"),
-             "--grant-structured", "records", "--grant-process", f"executor={executor}",
-             "--step-budget", "128000000", "--", executor, "schedule.json", "comparison.json"],
-            cwd=workdir, capture_output=True, text=True, timeout=600, check=False)
-        if executed.returncode:
-            raise LabError(f"native experiment schedule failed: {executed.stderr[-1500:]}")
-        analysis = analyze_agreement(workdir)
-        comparison = json.loads((workdir / "comparison.json").read_bytes())
-        (workdir / "definition.json").write_bytes(json.dumps(definition).encode())
-        checked = subprocess.run(
-            [application_cli(), "run-app", str(REPO / "applications/prove.json"),
-             "--grant-structured", "records", "--grant-process", f"executor={executor}",
-             "--step-budget", "60000000", "--", executor, str(sources["mncs.lab.variants"]),
-             str(sources["mncs.lab.outcome"]), "definition.json", "analysis.json", "proofs.json"],
-            cwd=workdir, capture_output=True, text=True, timeout=600, check=False)
-        if checked.returncode:
-            raise LabError(f"native witness verification failed: {checked.stderr[-1500:]}")
-        proofs = json.loads((workdir / "proofs.json").read_bytes())
-        if proofs.get("schema_version") != "mncs-lab.proofs/1":
-            raise LabError("unexpected witness report schema")
-
-        bundle = {
+        request = {
+            "schema_version": "mncs-lab.run/1",
             "definition": definition,
-            "analysis": analysis,
-            "observations": comparison["observations"],
-            "integrity_witnesses": proofs["integrity_witnesses"],
-            "standing_witness": proofs["standing_witness"],
+            "tasks": tasks,
+            "variants_source": str(sources["mncs.lab.variants"]),
+            "outcome_source": str(sources["mncs.lab.outcome"]),
             "executed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "toolchain": {
                 "executor": executor,
@@ -139,16 +100,14 @@ def execute(definition_path: Path, *, records_dir: Path,
                 "library_path": library_path(),
             },
         }
-        inputs = workdir / "inputs"
-        inputs.mkdir()
-        (inputs / "bundle.json").write_bytes(json.dumps(bundle).encode("utf-8"))
-        sealed = subprocess.run(
-            [application_cli(), "run-app", str(REPO / "applications/evidence.json"),
-             "--grant-structured", "records", "--grant-fs", "catalog=inputs",
-             "--step-budget", "60000000", "--", "report.json"],
-            cwd=workdir, capture_output=True, text=True, timeout=600, check=False)
-        if sealed.returncode:
-            raise LabError(f"evidence generation failed: {sealed.stderr[-1500:]}")
+        (workdir / "run.json").write_bytes(json.dumps(request).encode("utf-8"))
+        executed = subprocess.run(
+            [application_cli(), "run-app", str(REPO / "applications/experiment.json"),
+             "--grant-structured", "records", "--grant-process", f"executor={executor}",
+             "--step-budget", "128000000", "--", executor, "run.json", "report.json"],
+            cwd=workdir, capture_output=True, text=True, timeout=1200, check=False)
+        if executed.returncode:
+            raise LabError(f"native experiment failed: {executed.stderr[-1500:]}")
         report = json.loads((workdir / "report.json").read_bytes())
         if report.get("schema_version") != "mncs-lab.evidence/1":
             raise LabError("unexpected evidence schema")

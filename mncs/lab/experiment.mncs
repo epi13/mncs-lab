@@ -1,0 +1,68 @@
+mncs 0.19;
+
+module mncs.lab.experiment;
+
+use mncs.lab.schedule as schedule;
+use mncs.lab.agreement as agreement;
+use mncs.lab.prove as prove;
+use mncs.lab.witness as witness;
+use mncs.lab.evidence as evidence;
+use mncs.lab.query as query;
+use mncs.test.execution_requests as docs;
+use mncs.std.application.v1 as app;
+
+record DefinitionHeader { schema_version: [byte; up_to 64] }
+record Metadata {
+    tasks: [Task; up_to 256],
+    variants_source: [byte; up_to 1024], outcome_source: [byte; up_to 1024],
+    definition: [[byte; up_to 4096]; up_to 1024],
+    executed_at: [[byte; up_to 4096]; up_to 1024],
+    toolchain: [[byte; up_to 4096]; up_to 1024]
+}
+
+// Use one definition for execution, controlled pairs and the record.
+fn schedule_for(definition: prove.Plan, tasks: [Task; up_to 256]) -> (result: Schedule) {
+    let blank: Target = Target { id: [], backend: [] };
+    iterate i over definition.variants carrying targets: [Target; 256] = [blank; 256] {
+        let variant: VariantSpec = definition.variants[i];
+        next targets = replace(targets, i, Target { id: variant.id, backend: variant.backend });
+    }
+    return Schedule { variants: targets[0..definition.variants.len], tasks: tasks };
+}
+
+fn main(context: ApplicationContext) -> (result: ApplicationExit)
+    capability executor
+    capability records
+    effect process_run authorized_by executor
+    effect structured_read authorized_by records
+    effect structured_write authorized_by records
+    effect sha256_digest authorized_by records
+{
+    if context.argv_count != 3 { return app.failure([101,120,112,101,99,116,101,100,32,101,120,101,99,117,116,111,114,44,32,101,120,112,101,114,105,109,101,110,116,32,105,110,112,117,116,32,97,110,100,32,111,117,116,112,117,116], 2); }
+    let schema: [byte; up_to 64] = [109,110,99,115,45,108,97,98,46,114,117,110,47,49];
+    let meta: Metadata = structured_project(context.argv[1], schema, [123,34,100,101,102,105,110,105,116,105,111,110,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,44,34,101,120,101,99,117,116,101,100,95,97,116,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,44,34,116,111,111,108,99,104,97,105,110,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
+    let header_info: DefinitionHeader = structured_decode(meta.definition, []);
+    if !query.equal(header_info.schema_version, [109,110,99,115,45,108,97,98,46,101,120,112,101,114,105,109,101,110,116,45,100,101,102,105,110,105,116,105,111,110,47,49]) { return app.failure([117,110,101,120,112,101,99,116,101,100,32,101,120,112,101,114,105,109,101,110,116,32,100,101,102,105,110,105,116,105,111,110,32,115,99,104,101,109,97], 1); }
+    let definition: prove.Plan = structured_decode(meta.definition, []);
+    let plan: Schedule = schedule_for(definition, meta.tasks);
+    let batch: ScheduledBatch = schedule.run(context, plan);
+    if batch.error.len > 0 { return app.failure(batch.error, 1); }
+    let request: ComparisonRequest = schedule.group(plan, batch.matrix);
+    let columns: agreement.Input = structured_decode(structured_encode(request), []);
+    let results: Results = agreement.compare(columns);
+    if !results.valid { return app.failure([105,110,118,97,108,105,100,32,99,111,109,112,97,114,105,115,111,110,32,105,110,118,101,110,116,111,114,121], 1); }
+    let analysis: Analysis = agreement.analyze(results);
+    let decision: Decision = structured_decode(structured_encode(analysis), []);
+    let checked: prove.Verification = prove.verify(context, definition, decision, meta.variants_source, meta.outcome_source);
+    if checked.error.len > 0 { return app.failure(checked.error, 1); }
+    let proofs: Proofs = checked.proofs;
+
+    let header: Document = docs.append(docs.put(docs.start(), [123,34,98,111,100,121,34,58,123,34,100,101,102,105,110,105,116,105,111,110,34,58]), meta.definition);
+    let time: Document = docs.append(docs.put(header, [44,34,101,120,101,99,117,116,101,100,95,97,116,34,58]), meta.executed_at);
+    let tools: Document = docs.append(docs.put(time, [44,34,116,111,111,108,99,104,97,105,110,34,58]), meta.toolchain);
+    let observed: Document = docs.append(docs.put(tools, [44,34,111,98,115,101,114,118,97,116,105,111,110,115,34,58]), structured_encode(request.observations));
+    let compared: Document = docs.append(docs.put(observed, [44,34,97,110,97,108,121,115,105,115,34,58]), structured_encode(analysis));
+    let pairs: Document = docs.append(docs.put(compared, [44,34,105,110,116,101,103,114,105,116,121,95,119,105,116,110,101,115,115,101,115,34,58]), structured_encode(proofs.integrity_witnesses));
+    let final_doc: Document = docs.append(docs.put(pairs, [44,34,115,116,97,110,100,105,110,103,95,119,105,116,110,101,115,115,34,58]), structured_encode(proofs.standing_witness));
+    return evidence.publish(docs.finish(docs.put(final_doc, [125])), context.argv[2]);
+}
