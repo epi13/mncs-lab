@@ -47,3 +47,16 @@ fn compare_batch(expected: u64, rows: [[[byte; up_to 32]; up_to 256]; up_to 32])
     }
     return codes[0..rows.len];
 }
+
+// Agreement records have no lineage for inconclusive cases. Count each
+// group independently so swapping cases between groups cannot pass.
+fn valid_record(supported: u64, contradicted: u64, inconclusive: u64, unknown: u64,
+                agreements: u64, disagreements: u64, gaps: u64,
+                integrity: bool, witnesses: [bool; up_to 256], claimed: u64, met: bool) -> (result: bool) {
+    if supported != agreements || contradicted != disagreements || unknown != gaps { return false; }
+    if inconclusive != 0 || !met { return false; }
+    iterate i over witnesses carrying valid: bool = true {
+        next valid = valid && witnesses[i];
+    }
+    return valid && claimed == standing_code(conclusion(integrity, supported, contradicted, inconclusive, unknown));
+}

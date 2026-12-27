@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from mncs_lab.common import (
     REPO,
+    STANDING_CODES,
     LabError,
     digest_file,
     digest_record,
@@ -33,7 +34,7 @@ from mncs_lab.common import (
     library_path,
     subject_freshness,
 )
-from mncs_lab.runner import standing_for_tally
+from mncs_lab.runner import _comparison, int_arg
 from mncs_lab.store_link import publish_record, verify_record
 
 SUITES = (
@@ -88,25 +89,20 @@ def check_record(path: Path) -> dict:
 
     agreement = record["agreement"]
     tally = record["tally"]
-    if tally["supported"] != len(agreement["agreements"]):
-        raise LabError(f"{path.name}: tally.supported != agreements")
-    if tally["contradicted"] != len(agreement["disagreements"]):
-        raise LabError(f"{path.name}: tally.contradicted != disagreements")
-    if tally["unknown"] != len(agreement["unknowns"]):
-        raise LabError(f"{path.name}: tally.unknown != unknowns")
-    if tally.get("inconclusive", 0) != 0:
-        raise LabError(f"{path.name}: nonzero inconclusive tally without lineage")
-
-    integrity_ok = bool(record["variant_integrity"].get("ok"))
-    for witness in record["variant_integrity"].get("witnesses", []):
-        if not witness.get("met"):
-            raise LabError(f"{path.name}: variant integrity witness unmet")
-    expected = standing_for_tally(tally, integrity_ok)
-    if record["standing"]["value"] != expected:
-        raise LabError(f"{path.name}: standing {record['standing']['value']} "
-                       f"!= rule {expected}")
-    if not record["standing"].get("witness", {}).get("met"):
-        raise LabError(f"{path.name}: standing witness unmet")
+    integrity = record["variant_integrity"]
+    standing = record["standing"]
+    witnesses = [{"boolean": {"value": w.get("met", False)}}
+                 for w in integrity.get("witnesses", [])]
+    result = _comparison("valid_record", [
+        int_arg(tally["supported"]), int_arg(tally["contradicted"]),
+        int_arg(tally.get("inconclusive", 0)), int_arg(tally["unknown"]),
+        int_arg(len(agreement["agreements"])), int_arg(len(agreement["disagreements"])),
+        int_arg(len(agreement["unknowns"])), {"boolean": {"value": integrity.get("ok", False)}},
+        {"sequence": {"values": witnesses}}, int_arg(STANDING_CODES.get(standing["value"], 4)),
+        {"boolean": {"value": standing.get("witness", {}).get("met", False)}},
+    ])
+    if result != {"boolean": {"value": True}}:
+        raise LabError(f"{path.name}: inconsistent tally, standing or witness")
 
     for subject in record["subjects"]:
         source = REPO / subject["source"]

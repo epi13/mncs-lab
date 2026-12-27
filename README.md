@@ -108,14 +108,14 @@ proof-aware introspection, pressure. Against today's architecture:
 ```text
 .
 ├── mncs/lab/                  # MNCS-native semantics (the canonical Lab)
-│   ├── comparison.mncs        # ordered case batches and integrity-aware standing
+│   ├── comparison.mncs        # ordered cases, record validation and standing
 │   ├── outcome.mncs           # hypothesis-standing algebra
 │   ├── variants.mncs          # controlled-comparison (variant integrity)
 │   ├── query.mncs             # bounded record and pressure queries
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog and freshness entry points
-├── tests/lab/                 # mncs test suites proving the kernels (38 kernel tests, 5 query tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 5 query tests)
 ├── tests/test_lab.py          # record transport and Store tests (5 tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/

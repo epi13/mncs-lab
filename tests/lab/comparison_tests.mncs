@@ -52,3 +52,23 @@ test batch_keeps_case_positions() -> (result: TestResult) {
     let codes: [u64; up_to 32] = compare_batch(2, [[a,b],[a,a],[[],b]]);
     return from_assertion(equals_bool(true, codes.len == 3 && codes[0] == 1 && codes[1] == 0 && codes[2] == 3, 9407));
 }
+
+test record_counts_require_lineage() -> (result: TestResult) {
+    let swapped: bool = valid_record(2,1,0,0,1,2,0,true,[true],1,true);
+    let gap: bool = valid_record(1,0,0,1,1,0,0,true,[],3,true);
+    let extra: bool = valid_record(1,0,1,0,1,0,0,true,[],2,true);
+    return from_assertion(equals_bool(false, swapped || gap || extra, 9408));
+}
+
+test every_record_witness_must_hold() -> (result: TestResult) {
+    let variant: bool = valid_record(1,0,0,0,1,0,0,true,[true,false,true],0,true);
+    let standing: bool = valid_record(1,0,0,0,1,0,0,true,[true],0,false);
+    return from_assertion(equals_bool(false, variant || standing, 9409));
+}
+
+test record_standing_follows_integrity() -> (result: TestResult) {
+    let ok: bool = valid_record(1,0,0,0,1,0,0,true,[true],0,true);
+    let blocked: bool = valid_record(1,0,0,0,1,0,0,false,[],2,true);
+    let forged: bool = valid_record(1,0,0,0,1,0,0,false,[],0,true);
+    return from_assertion(equals_bool(true, ok && blocked && !forged, 9410));
+}
