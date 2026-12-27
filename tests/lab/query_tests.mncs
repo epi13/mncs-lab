@@ -5,6 +5,7 @@ module tests.lab.query_tests;
 use mncs.lab.query as query;
 use mncs.lab.corpus as corpus;
 use mncs.lab.observation as observation;
+use mncs.lab.replay as replay;
 use mncs.lab.freshness as freshness;
 use mncs.test.assertions;
 use mncs.test.suite;
@@ -114,4 +115,23 @@ test duplicate_case_ids_cannot_mask_an_omission() -> (result: TestResult) {
     let repeated: bool = observation.inventory([a,b], [x,x]) || observation.inventory([a,a], [x,y]);
     let missing: bool = observation.inventory([a,b], [x]) || observation.inventory([], []);
     return from_assertion(equals_bool(false, repeated || missing, 9513));
+}
+
+test store_replay_preserves_both_files() -> (result: TestResult) {
+    let source: [byte; 32] = [1; 32];
+    let sidecar: [byte; 32] = [2; 32];
+    let same: bool = replay.unchanged(source, sidecar, source, sidecar);
+    let edited: bool = replay.unchanged(source, sidecar, replace(source, 31, 3), sidecar);
+    let rewritten: bool = replay.unchanged(source, sidecar, source, replace(sidecar, 0, 3));
+    return from_assertion(equals_bool(true, same && !edited && !rewritten, 9514));
+}
+
+test store_replay_binds_original_sidecar() -> (result: TestResult) {
+    let link: Link = Link { experiment: [65], record_digest: [97; 71], content_id: [98; 64], logical_id: [99; 24], binding_id: [100; 64] };
+    let wrong_record: bool = replay.same_link(link, Link { ..link, experiment: [66] });
+    let wrong_digest: bool = replay.same_link(link, Link { ..link, record_digest: [98; 71] });
+    let wrong_content: bool = replay.same_link(link, Link { ..link, content_id: [99; 64] });
+    let wrong_logical: bool = replay.same_link(link, Link { ..link, logical_id: [100; 24] });
+    let wrong_binding: bool = replay.same_link(link, Link { ..link, binding_id: [101; 64] });
+    return from_assertion(equals_bool(true, replay.same_link(link, link) && !wrong_record && !wrong_digest && !wrong_content && !wrong_logical && !wrong_binding, 9515));
 }

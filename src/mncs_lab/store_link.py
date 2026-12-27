@@ -68,10 +68,18 @@ def _publication(record: dict) -> tuple[bytes, bytes]:
 
 def publish_record(record_path: Path, *, store_path: Path | None = None) -> Path:
     record = json.loads(record_path.read_text(encoding="utf-8"))
+    sidecar = _commit(record, store_path or default_store_path())
+    sidecar_path = record_path.with_suffix(".store.json")
+    sidecar_path.write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
+    return sidecar_path
+
+
+def _commit(record: dict, store_path: Path) -> dict:
+    """Commit a snapshot without access to the source or sidecar paths."""
     payload, descriptor = _publication(record)
 
     EmbeddedStore = _store_module()
-    store = EmbeddedStore(store_path or default_store_path())
+    store = EmbeddedStore(store_path)
     try:
         current = store.current_generation
         result = store.put_bound_object(
@@ -85,10 +93,10 @@ def publish_record(record_path: Path, *, store_path: Path | None = None) -> Path
             raise LabError(f"store publication not committed: {result.code}")
         stored = store.get_bound_object(DOMAIN_SCHEMA, record["id"].encode("utf-8"))
         if stored.descriptor != descriptor:
-            raise LabError(f"{record_path.name}: store descriptor drift")
+            raise LabError("store descriptor drift")
         if stored.payload != payload:
             raise LabError("store round-trip payload mismatch")
-        sidecar = {
+        return {
             "record": record["id"],
             "record_digest": record["record_digest"],
             "store": str(store.path),
@@ -98,33 +106,54 @@ def publish_record(record_path: Path, *, store_path: Path | None = None) -> Path
             "binding_id": result.binding_id.hex(),
             "commit_code": str(result.code),
         }
-        sidecar_path = record_path.with_suffix(".store.json")
-        sidecar_path.write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
-        return sidecar_path
     finally:
         store.close()
 
 
+def _snapshot(path: Path) -> dict:
+    return {"source": path.read_bytes().decode("utf-8"),
+            "sidecar": path.with_suffix(".store.json").read_bytes().decode("utf-8")}
+
+
+def replay_record(record_path: Path, store_path: Path) -> None:
+    before = _snapshot(record_path)
+    _commit(json.loads(before["source"]), store_path)
+    _verify(record_path, store_path, before)
+
+
 def verify_record(record_path: Path, *, store_path: Path | None = None) -> dict:
-    """Verify a publication sidecar against Store. Returns the sidecar."""
-    sidecar_path = record_path.with_suffix(".store.json")
-    if not sidecar_path.is_file():
-        raise LabError(f"no store sidecar for {record_path.name}")
-    sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
-    record = json.loads(record_path.read_text(encoding="utf-8"))
-    if sidecar.get("record_digest") != record.get("record_digest"):
-        raise LabError(f"{record_path.name}: sidecar digest != record digest")
+    return _verify(record_path, store_path or default_store_path(), _snapshot(record_path))
+
+
+def _verify(record_path: Path, store_path: Path, before: dict) -> dict:
+    sidecar = json.loads(before["sidecar"])
+    record = json.loads(before["source"])
     payload, descriptor = _publication(record)
     EmbeddedStore = _store_module()
-    store = EmbeddedStore(store_path or default_store_path())
+    store = EmbeddedStore(store_path)
     try:
         stored = store.get_bound_object(DOMAIN_SCHEMA, record["id"].encode("utf-8"))
         if stored.descriptor != descriptor:
             raise LabError(f"{record_path.name}: store descriptor drift")
         if stored.payload != payload:
             raise LabError(f"{record_path.name}: store payload drift")
-        if stored.content_id.hex() != sidecar.get("content_id"):
-            raise LabError(f"{record_path.name}: store content id drift")
+        actual = {
+            "experiment": stored.domain_identity.decode("utf-8"),
+            "record_digest": record["record_digest"],
+            "logical_id": stored.logical_id.hex(),
+            "binding_id": stored.binding_id.hex(),
+            "content_id": stored.content_id.hex(),
+        }
     finally:
         store.close()
+    evidence = {"schema_version": "mncs-lab.replay/1", "before": before,
+                "after": _snapshot(record_path), "expected": sidecar, "actual": actual}
+    with tempfile.TemporaryDirectory(prefix="lab-replay-") as work:
+        (Path(work) / "replay.json").write_text(json.dumps(evidence), encoding="utf-8")
+        result = subprocess.run(
+            [application_cli(), "run-app", str(REPO / "applications/replay.json"),
+             "--grant-structured", "records", "--step-budget", "60000000", "--", "replay.json"],
+            cwd=work, capture_output=True, text=True, timeout=600, check=False)
+        if result.returncode:
+            raise LabError(f"native Store replay refused: {result.stderr[-1000:]}")
     return sidecar

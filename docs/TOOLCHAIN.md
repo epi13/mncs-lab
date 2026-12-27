@@ -23,10 +23,11 @@ This is the first pinned revision that provides `sha256.update_standard` and
 `sha256.finalize_standard`, which Store `e489b5ab36d9a5081dc0e0790ce2fa622c1fbb69`
 uses. It does not replace the Harness executor release above or change the
 source revision attached to the historical Lab kernel corpus evidence.
-The CI boundary replays each sidecar-backed record from a temporary copy into
-its isolated Store before checking the existing sidecar. This verifies the
-current Store round-trip from exact record bytes without rewriting tracked
-records or depending on state left by a previous run.
+The CI boundary replays each sidecar-backed record from an in-memory
+snapshot into its isolated Store. It reopens the Store, checks the payload
+and descriptor, then runs the native replay application to verify the
+binding and compare the original record and sidecar bytes before and
+after replay. Only explicit publication writes a sidecar.
 
 ## Verify a release download
 

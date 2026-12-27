@@ -32,7 +32,7 @@ from mncs_lab.common import (
     library_path,
 )
 from mncs_lab.runner import _comparison, int_arg
-from mncs_lab.store_link import publish_record, verify_record
+from mncs_lab.store_link import replay_record
 
 SUITES = (
     "tests/lab/outcome_tests.mncs",
@@ -108,23 +108,14 @@ def check_record(path: Path) -> dict:
 
 
 def verify_store_sidecar(record_path: Path, store_path: Path) -> None:
-    """Rebuild one record in a temporary workspace copy, then verify its sidecar.
-
-    CI and developer checks use a fresh Store. Replaying the record into that
-    Store makes the check independent of someone's persistent Store contents;
-    staging the source file keeps its checked-in sidecar untouched.
-    """
-    with tempfile.TemporaryDirectory(prefix="lab-store-record-") as temp:
-        staged_record = Path(temp) / record_path.name
-        staged_record.write_bytes(record_path.read_bytes())
-        try:
-            publish_record(staged_record, store_path=store_path)
-            verify_record(record_path, store_path=store_path)
-        except Exception as exc:
-            raise LabError(
-                f"{record_path.name}: Store sidecar round-trip failed: "
-                f"{type(exc).__name__}: {exc}"
-            ) from exc
+    """Reopen the Store and check the original files and binding after replay."""
+    try:
+        replay_record(record_path, store_path)
+    except Exception as exc:
+        raise LabError(
+            f"{record_path.name}: Store sidecar round-trip failed: "
+            f"{type(exc).__name__}: {exc}"
+        ) from exc
 
 
 def check_store_sidecars(records: list[Path]) -> None:

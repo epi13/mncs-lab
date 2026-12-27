@@ -1,0 +1,11 @@
+{
+  "schema_version": "mncs.native-application/1",
+  "application_identity": "mncs-lab.replay",
+  "source": "../mncs/lab/replay.mncs",
+  "module": "mncs.lab.replay",
+  "entry_function": "main",
+  "profile": "0.19",
+  "libraries": ["..", "../../mncs-test/native", "../../mncs-stdlib/library"],
+  "environment_keys": [],
+  "required_capabilities": ["records"]
+}

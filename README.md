@@ -121,14 +121,14 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── variants.mncs          # controlled-comparison (variant integrity)
 │   ├── query.mncs             # bounded record and pressure queries
 │   ├── observation.mncs       # case admission and return digests
+│   ├── replay.mncs            # Store binding and replay isolation
 │   ├── publication.mncs       # Store payload and descriptor encoding
 │   ├── seal.mncs              # canonical record digest and verification
 │   ├── corpus.mncs            # frozen inventory and byte verification
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 13 query, corpus and observation tests)
-├── tests/test_lab.py          # Store replay isolation test
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 15 query, corpus, observation and replay tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -227,6 +227,14 @@ single record and a relative output filename. It checks the record schema
 and digest before emitting the compact payload and the original spaced
 descriptor as ASCII pages. The Store transport joins the pages, calls the
 embedded Store and compares both byte sequences on readback.
+
+Replay commits an in-memory snapshot and reopens the same Store without
+calling the sidecar writer. The native replay application compares the
+source and sidecar bytes before and after replay. It also checks the
+experiment ID and record digest, plus the logical, content and binding
+IDs returned by Store. Paths and generation numbers can differ in a fresh
+Store. The native suite exercises mutation and identity failures, and the
+enforcement command replays both checked-in records.
 
 ## Current experiments
 
