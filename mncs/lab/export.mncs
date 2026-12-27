@@ -15,7 +15,10 @@ fn save(pages: [[byte; up_to 4096]; up_to 1024]) -> (result: bool)
     effect fs_write authorized_by output
 {
     if pages.len == 0 { return false; }
-    let index: u64 = fs_create_file([111,98,115,101,114,118,97,116,105,111,110,115,46,106,115,111,110], []);
+    let name: [byte; up_to 64] = [111,98,115,101,114,118,97,116,105,111,110,115,46,106,115,111,110];
+    let pad: [byte; 64] = [0; 64];
+    let newline: [byte; up_to 64] = [10];
+    let index: u64 = fs_create_file(name, pad[0..0]);
     iterate i over pages carrying total: u64 = 0 {
         let page: [byte; up_to 4096] = pages[i];
         iterate j up_to 64 carrying written: u64 = 0 {
@@ -23,14 +26,21 @@ fn save(pages: [[byte; up_to 4096]; up_to 1024]) -> (result: bool)
             if at < page.len {
                 let left: u64 = page.len - at;
                 let n: u64 = select(left < 64, left, 64);
-                let buf: [byte; 64] = copy_span([0; 64], 0, page, at, n);
+                let buf: [byte; 64] = copy_span(pad, 0, page, at, n);
                 if fs_append_bytes_at(index, buf[0..n]) != n { return false; }
             }
             next written = written + 1;
         }
         next total = total + page.len;
     }
-    return total > 0 && fs_append_bytes_at(index, [10]) == 1;
+    return total > 0 && fs_append_bytes_at(index, newline) == 1;
+}
+
+fn unused() -> (result: bool)
+    capability output
+    effect fs_list authorized_by output
+{
+    return fs_list_count() == 0;
 }
 
 fn main(context: ApplicationContext) -> (result: ApplicationExit)
@@ -50,7 +60,7 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
     effect fs_list authorized_by output
     effect fs_write authorized_by output
 {
-    if context.argv_count != 4 || fs_list_count() != 0 { return app.failure([101,120,112,101,99,116,101,100,32,102,111,117,114,32,97,114,103,117,109,101,110,116,115,32,97,110,100,32,101,109,112,116,121,32,111,117,116,112,117,116,32,100,105,114,101,99,116,111,114,121], 2); }
+    if context.argv_count != 4 || !unused() { return app.failure([101,120,112,101,99,116,101,100,32,102,111,117,114,32,97,114,103,117,109,101,110,116,115,32,97,110,100,32,101,109,112,116,121,32,111,117,116,112,117,116,32,100,105,114,101,99,116,111,114,121], 2); }
     let executed: ApplicationExit = experiment.main(context);
     if executed.exit_code != 0 { return executed; }
     let report: Compact = structured_project(context.argv[2], [109,110,99,115,45,108,97,98,46,101,118,105,100,101,110,99,101,47,49], [123,125]);
