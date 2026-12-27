@@ -1,0 +1,205 @@
+mncs 0.19;
+
+module mncs.lab.audit;
+
+use mncs.lab.seal as seal;
+use mncs.lab.query as query;
+use mncs.lab.freshness as freshness;
+use mncs.lab.comparison as comparison;
+use mncs.std.application.v1 as app;
+
+use mncs.std.byte_writer.v1 as out;
+
+record AuditState { found: bool, failed: [byte; up_to 64] }
+record Claim { statement: [byte; up_to 4096] }
+record Toolchain { executor: [byte; up_to 1024] }
+record Kernel { source: [byte; up_to 512] }
+record Variant { id: [byte; up_to 256] }
+record Run { kernel: [byte; up_to 256] }
+record Witness { met: bool }
+record Integrity { ok: bool, witnesses: [Witness; up_to 256] }
+record Groups {
+    compared: u64,
+    agreements: [[byte; up_to 512]; up_to 4096],
+    disagreements: [[byte; up_to 512]; up_to 4096],
+    unknowns: [[byte; up_to 512]; up_to 4096]
+}
+record Counts { supported: u64, contradicted: u64, inconclusive: u64, unknown: u64 }
+record AuditVerdict { value: [byte; up_to 32], code: u64, witness: Witness }
+record Experiment {
+    schema_version: [byte; up_to 64], id: [byte; up_to 64], record_digest: [byte; up_to 96],
+    definition_digest: [byte; up_to 96], question: [byte; up_to 4096],
+    hypothesis: Claim, toolchain: Toolchain, subjects: [Kernel; up_to 256],
+    variants: [Variant; up_to 256], observations: [Run; up_to 4096],
+    variant_integrity: Integrity, agreement: Groups, tally: Counts, standing: AuditVerdict,
+    evidence: [[byte; up_to 512]; up_to 256], pressures: [[byte; up_to 512]; up_to 256]
+}
+record WrappedExperiment { body: Experiment }
+
+fn consistent(groups: Groups, tally: Counts, integrity: Integrity, verdict: AuditVerdict) -> (result: bool) {
+    if groups.compared != groups.agreements.len + groups.disagreements.len + groups.unknowns.len { return false; }
+    let labels: [[byte; up_to 32]; 4] = [[83,85,80,80,79,82,84,69,68], [67,79,78,84,82,65,68,73,67,84,69,68], [73,78,67,79,78,67,76,85,83,73,86,69], [85,78,75,78,79,87,78]];
+    if verdict.code >= 4 { return false; }
+    if !query.equal(verdict.value, labels[verdict.code]) { return false; }
+    iterate i over integrity.witnesses carrying flags: [bool; 256] = [false; 256] {
+        next flags = replace(flags, i, integrity.witnesses[i].met);
+    }
+    return comparison.valid_record(tally.supported, tally.contradicted, tally.inconclusive, tally.unknown,
+        groups.agreements.len, groups.disagreements.len, groups.unknowns.len, integrity.ok,
+        flags[0..integrity.witnesses.len], verdict.code, verdict.witness.met);
+}
+
+fn contains(files: [[byte; up_to 4096]; up_to 4096], prefix: [byte; up_to 32], path: [byte; up_to 512]) -> (result: bool) {
+    if path.len <= prefix.len { return false; }
+    if !query.equal(path[0..prefix.len], prefix) { return false; }
+    let relative: [byte; up_to 4096] = path[prefix.len..path.len];
+    iterate i over files carrying found: bool = false {
+        next found = found || files[i] == relative;
+    }
+    return found;
+}
+
+fn catalog_count() -> (result: u64)
+    capability catalog
+    effect fs_list authorized_by catalog
+{
+    return fs_list_count();
+}
+
+fn catalog_size(index: u64) -> (result: u64)
+    capability catalog
+    effect fs_list authorized_by catalog
+{
+    return fs_entry_size_at(index);
+}
+
+fn catalog_name(index: u64) -> (result: [byte; up_to 64])
+    capability catalog
+    effect fs_list authorized_by catalog
+{
+    return fs_entry_name_at(index);
+}
+
+// Indexed listings skip names longer than 64 bytes. Check full names
+// separately so adding an overlong record cannot bypass inspection.
+fn catalog_fits() -> (result: bool)
+    capability catalog
+    effect fs_list authorized_by catalog
+{
+    let suffix: [byte; up_to 64] = [46,106,115,111,110];
+    let files: [[byte; up_to 4096]; up_to 4096] = fs_list_files(1, suffix);
+    iterate i over files carrying bounded: bool = true {
+        next bounded = bounded && files[i].len <= 64;
+    }
+    return bounded;
+}
+
+fn list_sources() -> (result: [[byte; up_to 4096]; up_to 4096])
+    capability sources
+    effect fs_list authorized_by sources
+{
+    let suffix: [byte; up_to 64] = [];
+    return fs_list_files(32, suffix);
+}
+
+fn list_evidence() -> (result: [[byte; up_to 4096]; up_to 4096])
+    capability evidence
+    effect fs_list authorized_by evidence
+{
+    let suffix: [byte; up_to 64] = [];
+    return fs_list_files(32, suffix);
+}
+
+fn list_pressure() -> (result: [[byte; up_to 4096]; up_to 4096])
+    capability pressure
+    effect fs_list authorized_by pressure
+{
+    let suffix: [byte; up_to 64] = [];
+    return fs_list_files(32, suffix);
+}
+
+fn inspect(index: u64, name: [byte; up_to 64]) -> (result: bool)
+    capability catalog
+    capability records
+    capability sources
+    capability evidence
+    capability pressure
+    effect fs_list authorized_by catalog
+    effect fs_read authorized_by catalog
+    effect structured_read authorized_by records
+    effect sha256_digest authorized_by records
+    effect fs_list authorized_by sources
+    effect fs_list authorized_by evidence
+    effect fs_list authorized_by pressure
+{
+    let size: u64 = catalog_size(index);
+    if size == 0 || size > 65408 { return false; }
+    let parts: [[byte; up_to 4096]; up_to 1024] = seal.read(index, size);
+    let wrapped: WrappedExperiment = structured_decode_project(parts, [], [123,125]);
+    let r: Experiment = wrapped.body;
+    if !query.equal(name[0..name.len - 5], r.id) { return false; }
+    if !query.equal(r.schema_version, [109,110,99,115,45,108,97,98,46,101,120,112,101,114,105,109,101,110,116,45,114,101,99,111,114,100,47,49]) { return false; }
+    if !freshness.digest_matches(seal.fingerprint(parts), r.record_digest) { return false; }
+    if !consistent(r.agreement, r.tally, r.variant_integrity, r.standing) { return false; }
+    let kernels: [[byte; up_to 4096]; up_to 4096] = list_sources();
+    let artifacts: [[byte; up_to 4096]; up_to 4096] = list_evidence();
+    let links: [[byte; up_to 4096]; up_to 4096] = list_pressure();
+    iterate j over r.subjects carrying present: bool = true {
+        next present = present && contains(kernels, [109,110,99,115,47], r.subjects[j].source);
+    }
+    iterate k over r.evidence carrying complete: bool = present {
+        next complete = complete && contains(artifacts, [101,118,105,100,101,110,99,101,47], r.evidence[k]);
+    }
+    iterate n over r.pressures carrying valid: bool = complete {
+        next valid = valid && contains(links, [112,114,101,115,115,117,114,101,47], r.pressures[n]);
+    }
+    return valid;
+}
+
+fn main(context: ApplicationContext) -> (result: ApplicationExit)
+    capability catalog
+    capability records
+    capability sources
+    capability evidence
+    capability pressure
+    effect fs_list authorized_by catalog
+    effect fs_read authorized_by catalog
+    effect structured_read authorized_by records
+    effect sha256_digest authorized_by records
+    effect fs_list authorized_by sources
+    effect fs_list authorized_by evidence
+    effect fs_list authorized_by pressure
+{
+    let count: u64 = catalog_count();
+    if count > 256 || !catalog_fits() { return app.failure([111,118,101,114,115,105,122,101,100,32,99,97,116,97,108,111,103], 1); }
+    let buf: [byte; 256] = [0; 256];
+    let entries: [byte; up_to 256] = buf[0..count];
+    iterate i over entries carrying result_state: AuditState = AuditState { found: false, failed: [] } {
+        next result_state = advance(result_state, i, catalog_name(i));
+    }
+    if !result_state.found { return app.failure([110,111,32,101,120,112,101,114,105,109,101,110,116,32,114,101,99,111,114,100,115], 1); }
+    if result_state.failed.len > 0 {
+        let message: ByteWriter = out.append(out.open(), [105,110,118,97,108,105,100,32,114,101,99,111,114,100,32,111,114,32,109,105,115,115,105,110,103,32,101,118,105,100,101,110,99,101,58,32]);
+        return app.failure(out.finish(out.append(message, result_state.failed)), 1);
+    }
+    return app.success([101,120,112,101,114,105,109,101,110,116,32,101,118,105,100,101,110,99,101,32,118,101,114,105,102,105,101,100,10]);
+}
+
+fn advance(state: AuditState, index: u64, name: [byte; up_to 64]) -> (result: AuditState)
+    capability catalog
+    capability records
+    capability sources
+    capability evidence
+    capability pressure
+    effect fs_list authorized_by catalog
+    effect fs_read authorized_by catalog
+    effect structured_read authorized_by records
+    effect sha256_digest authorized_by records
+    effect fs_list authorized_by sources
+    effect fs_list authorized_by evidence
+    effect fs_list authorized_by pressure
+{
+    if state.failed.len > 0 || !query.is_record(name) { return state; }
+    if !inspect(index, name) { return AuditState { found: true, failed: name }; }
+    return AuditState { found: true, failed: [] };
+}

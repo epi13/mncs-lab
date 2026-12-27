@@ -14,7 +14,7 @@ Controlled investigations over MNCS behavior as a current MNCS application: type
 ```
 
 ```bash
-../mncs-language/target/release/mncs run-app applications/seal.json --grant-structured records --grant-fs catalog=experiments/records --step-budget 60000000
+../mncs-language/target/release/mncs run-app applications/audit.json --grant-structured records --grant-fs catalog=experiments/records --grant-fs sources=mncs --grant-fs evidence=evidence --grant-fs pressure=pressure --step-budget 60000000
 ```
 
 ```bash
@@ -116,6 +116,7 @@ proof-aware introspection, pressure. Against today's architecture:
 ```text
 .
 ├── mncs/lab/                  # MNCS-native semantics (the canonical Lab)
+│   ├── audit.mncs             # record integrity and file references
 │   ├── comparison.mncs        # ordered cases, record validation and standing
 │   ├── outcome.mncs           # hypothesis-standing algebra
 │   ├── variants.mncs          # controlled-comparison (variant integrity)
@@ -128,7 +129,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 15 query, corpus, observation and replay tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 17 application tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -199,6 +200,15 @@ empty inventories, manifests over 1024 bytes, more than 256 directory
 entries and JSON inputs over 16 KiB each. The record and Store checks still use
 Python for transport. A historical definition refuses a different checkout
 revision even when the recorded source bytes still match.
+
+## Experiment audit
+
+The native audit verifies the record schema, filename, digest, agreement
+counts, standing code and name, and witness results. It resolves each
+source, evidence and pressure reference under a separate read-only grant.
+The catalog must contain at least one experiment. The indexed catalog
+supports up to 256 entries with names up to 64 bytes. Referenced files
+must be regular files under the granted roots within 32 directory levels.
 
 ## Record digests
 

@@ -1,0 +1,27 @@
+mncs 0.19;
+
+module tests.lab.audit_tests;
+
+use mncs.lab.audit as audit;
+use mncs.test.assertions;
+use mncs.test.suite;
+
+test audit_checks_total_and_standing_label() -> (result: TestResult) {
+    let groups: Groups = Groups { compared: 1, agreements: [[97]], disagreements: [], unknowns: [] };
+    let counts: Counts = Counts { supported: 1, contradicted: 0, inconclusive: 0, unknown: 0 };
+    let verified: Witness = Witness { met: true };
+    let integrity: Integrity = Integrity { ok: true, witnesses: [verified] };
+    let standing: AuditVerdict = AuditVerdict { value: [83,85,80,80,79,82,84,69,68], code: 0, witness: verified };
+    let ok: bool = audit.consistent(groups, counts, integrity, standing);
+    let extra: bool = audit.consistent(Groups { ..groups, compared: 2 }, counts, integrity, standing);
+    let drift: bool = audit.consistent(groups, counts, integrity, AuditVerdict { ..standing, code: 1 });
+    return from_assertion(equals_bool(true, ok && !extra && !drift, 9516));
+}
+
+test links_are_relative_to_their_declared_root() -> (result: TestResult) {
+    let paths: [[byte; up_to 4096]; up_to 4096] = [[97], [98,47,99]];
+    let valid: bool = audit.contains(paths, [120,47], [120,47,98,47,99]);
+    let outside: bool = audit.contains(paths, [120,47], [121,47,97]);
+    let traversal: bool = audit.contains(paths, [120,47], [120,47,46,46,47,97]);
+    return from_assertion(equals_bool(true, valid && !outside && !traversal, 9517));
+}
