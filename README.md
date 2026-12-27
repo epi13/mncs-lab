@@ -265,8 +265,12 @@ successful experiment produces a report. An optional fourth argument
 names a separate record file. MNCS publishes the sealed JSON payload
 directly with `structured_publish` after validating the witnesses. Use
 distinct relative paths in a fresh staging directory and consume both
-files only after a successful exit. The launcher copies the published
-record unchanged into the catalog.
+files only after a successful exit. For both the record and compact observations, use
+`applications/export.json` with all four arguments and an additional
+`--grant-fs output=DIR` pointing to an empty staging directory. Export
+checks the directory before execution, writes `observations.json` there
+without adding envelope fields, and returns the admitted experiment ID.
+The launcher copies both files unchanged after successful export.
 
 The standalone schedule application also accepts ordered variants and
 kernel tasks in a `mncs-lab.schedule/1` file.
@@ -385,7 +389,7 @@ family-wide declarations in the Commons exchange:
 ## What host code remains and why
 
 Python still resolves tools and Git checkouts, supplies run metadata,
-copies the native record, writes the compact evidence, and calls the embedded
+copies the native record and observations, and calls the embedded
 Store for durable writes and reads. The suite and corpus launchers run
 their executors through explicit MNCS process grants. Record queries,
 assembly, observation admission, and Store readback checks run in MNCS.
