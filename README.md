@@ -18,7 +18,11 @@ Controlled investigations over MNCS behavior as a current MNCS application: type
 ```
 
 ```bash
-python3 scripts/lab_check.py
+../mncs-language/target/release/mncs run-app applications/suites.json --grant-structured records --grant-process executor=../mncs-language/target/release/mncs --step-budget 60000000 -- ../mncs-language/target/release/mncs .:../mncs-test/native:../mncs-stdlib/library
+```
+
+```bash
+python3 -m src.mncs_lab.store_link
 ```
 
 Declared capabilities (declarations do not establish execution health):
@@ -119,6 +123,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── evidence.mncs          # assemble and seal the record and observation summary
 │   ├── witness.mncs           # canonical executor inputs for both witness kinds
 │   ├── preflight.mncs         # definition, checkout and source admission
+│   ├── suites.mncs            # run and verify all four kernel suites
 │   ├── audit.mncs             # record integrity and file references
 │   ├── agreement.mncs         # align returns by case ID and tally outcomes
 │   ├── comparison.mncs        # ordered cases, record validation and standing
@@ -139,7 +144,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
 │   └── records/               # digest-pinned records + Store sidecars
 ├── evidence/                  # compact per-run observation summaries
-├── scripts/                   # lab_run / lab_check
+├── scripts/                   # experiment launcher
 ├── src/mncs_lab/              # host boundary (process/filesystem only, no semantics)
 ├── pressure/
 │   ├── registry.md            # grounded entries (LAB-PRESS-001/002/003)
@@ -166,8 +171,12 @@ export MNCS_EXECUTOR="$PWD/../mncs-language/target/release/mncs"
 # Check the frozen inventory with the profile 0.19 executor.
 "$MNCS_EXECUTOR" run-app applications/corpus.json --grant-fs fixtures=corpora --step-budget 120000000
 
-# Run the kernel suites, record checks and Store round-trips.
-python3 scripts/lab_check.py
+# Run the kernel suites with a Linux user systemd session.
+"$MNCS_EXECUTOR" run-app applications/suites.json --grant-structured records --grant-process executor="$MNCS_EXECUTOR" --step-budget 60000000 -- "$MNCS_EXECUTOR" ".:../mncs-test/native:../mncs-stdlib/library"
+
+# Audit the records, then replay them through the embedded Store.
+../mncs-language/target/release/mncs run-app applications/audit.json --grant-structured records --grant-fs catalog=experiments/records --grant-fs sources=mncs --grant-fs evidence=evidence --grant-fs pressure=pressure --step-budget 60000000
+python3 -m src.mncs_lab.store_link
 
 # Run only from a clean checkout at the exact revision in the definition.
 python3 scripts/lab_run.py experiments/definitions/LAB-EXP-001.json
@@ -244,8 +253,11 @@ record and evidence files.
 
 ## Experiment audit
 
-The check launcher passes the four unmodified kernel test reports to the
-native audit in outcome, comparison, variant and session order. The audit
+The native suite launcher grants one executor and passes only the library
+path to each child. It rejects timeouts, truncated reports and unsuccessful
+exits. Each child has a five-minute deadline and a 1 MiB stdout limit.
+CI invokes the pinned executor directly and supplies the four JSON reports
+to the same native checks in outcome, comparison, variant and session order. The audit
 checks the module names, full selection, nonempty totals and every verdict.
 A filtered run, skipped test or inconsistent summary fails the check.
 Running the audit without report arguments checks the record catalog alone.

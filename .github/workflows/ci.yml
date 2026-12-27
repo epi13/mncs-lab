@@ -76,10 +76,18 @@ jobs:
         run: |
           ./mncs-executor experiment run mncs/lab/outcome.mncs --backend mncs-portable-wasm-mvp --corpus corpora/lab-outcome-corpus.json --output-dir target/outcome
           ../mncs-language/target/release/mncs run-app applications/observation.json --grant-structured records --step-budget 60000000 -- corpora/lab-outcome-corpus.json target/outcome/result.json target/outcome/observations.json
-      - name: Enforcement boundary and isolated Store replay
-        run: python scripts/lab_check.py
+      - name: Execute pinned kernel suites and audit complete reports
         env:
-          MNCS_EXECUTOR: ${{ github.workspace }}/mncs-lab/mncs-executor
+          MNCS_LIBRARY_PATH: .:${{ github.workspace }}/.dependencies/mncs-test/native:${{ github.workspace }}/.dependencies/mncs-language/library
+        run: |
+          ./mncs-executor test tests/lab/outcome_tests.mncs --format json > outcome-report.json
+          ./mncs-executor test tests/lab/comparison_tests.mncs --format json > comparison-report.json
+          ./mncs-executor test tests/lab/variant_tests.mncs --format json > variant-report.json
+          ./mncs-executor test tests/lab/session_tests.mncs --format json > session-report.json
+          ../mncs-language/target/release/mncs run-app applications/audit.json --grant-structured records --grant-fs catalog=experiments/records --grant-fs sources=mncs --grant-fs evidence=evidence --grant-fs pressure=pressure --step-budget 60000000 -- outcome-report.json comparison-report.json variant-report.json session-report.json
+      - name: Isolated embedded Store replay
+        run: python -m src.mncs_lab.store_link
+        env:
           MNCS_FAMILY_ROOT: ${{ github.workspace }}/.dependencies
           MNCS_BIN: ${{ github.workspace }}/.dependencies/mncs-language/target/release/mncs
           MNCS_TEST_NATIVE: ${{ github.workspace }}/.dependencies/mncs-test/native

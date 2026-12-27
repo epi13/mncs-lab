@@ -1,0 +1,50 @@
+mncs 0.19;
+
+module mncs.lab.suites;
+
+use mncs.std.application.v1 as app;
+use mncs.std.process.v1 as proc;
+use mncs.lab.audit as audit;
+use mncs.lab.query as query;
+
+record Protocol { schema_version: [byte; up_to 64] }
+
+fn verify(context: ApplicationContext, source: [byte; up_to 1024], expected: [byte; up_to 128]) -> (result: bool)
+    capability executor
+    capability records
+    effect process_run authorized_by executor
+    effect structured_read authorized_by records
+{
+    let libs: proc.EnvironmentEntry = proc.EnvironmentEntry { key: [77,78,67,83,95,76,73,66,82,65,82,89,95,80,65,84,72], value: context.argv[1] };
+    let limits: ProcessResourceEnvelope = ProcessResourceEnvelope {
+        memory_high_bytes: 0, memory_max_bytes: 0, swap_max_bytes: 0, has_swap_max: false, process_max: 0
+    };
+    let request: ProcessRequest = ProcessRequest {
+        program: context.argv[0], current_dir: context.current_dir,
+        argv: [[116,101,115,116], source, [45,45,102,111,114,109,97,116], [106,115,111,110]], argv_count: 4,
+        environment: [libs], environment_count: 1, resources: limits,
+        stdin: [], stdin_chunks: [], stdin_chunk_count: 0,
+        stdout_limit: 1048576, stderr_limit: 4096, deadline_ms: 300000
+    };
+    let capture: ProcessCapture = process_run(request);
+    if !capture.success || !capture.has_exit_code || capture.exit_code != 0 || capture.timed_out
+        || capture.stdout_truncated || capture.stderr_truncated { return false; }
+    let protocol: Protocol = structured_decode(capture.stdout, []);
+    if !query.equal(protocol.schema_version, [109,110,99,115,46,116,101,115,116,45,114,101,115,117,108,116,47,49]) { return false; }
+    let report: KernelReport = structured_decode(capture.stdout, []);
+    return audit.complete_suite(report, expected);
+}
+
+fn main(context: ApplicationContext) -> (result: ApplicationExit)
+    capability executor
+    capability records
+    effect process_run authorized_by executor
+    effect structured_read authorized_by records
+{
+    if context.argv_count != 2 { return app.failure([101,120,112,101,99,116,101,100,32,101,120,101,99,117,116,111,114,32,97,110,100,32,108,105,98,114,97,114,121,32,112,97,116,104], 2); }
+    if !verify(context, [116,101,115,116,115,47,108,97,98,47,111,117,116,99,111,109,101,95,116,101,115,116,115,46,109,110,99,115], [116,101,115,116,115,46,108,97,98,46,111,117,116,99,111,109,101,95,116,101,115,116,115]) { return app.failure([111,117,116,99,111,109,101,32,115,117,105,116,101,32,102,97,105,108,101,100], 1); }
+    if !verify(context, [116,101,115,116,115,47,108,97,98,47,99,111,109,112,97,114,105,115,111,110,95,116,101,115,116,115,46,109,110,99,115], [116,101,115,116,115,46,108,97,98,46,99,111,109,112,97,114,105,115,111,110,95,116,101,115,116,115]) { return app.failure([99,111,109,112,97,114,105,115,111,110,32,115,117,105,116,101,32,102,97,105,108,101,100], 1); }
+    if !verify(context, [116,101,115,116,115,47,108,97,98,47,118,97,114,105,97,110,116,95,116,101,115,116,115,46,109,110,99,115], [116,101,115,116,115,46,108,97,98,46,118,97,114,105,97,110,116,95,116,101,115,116,115]) { return app.failure([118,97,114,105,97,110,116,32,115,117,105,116,101,32,102,97,105,108,101,100], 1); }
+    if !verify(context, [116,101,115,116,115,47,108,97,98,47,115,101,115,115,105,111,110,95,116,101,115,116,115,46,109,110,99,115], [116,101,115,116,115,46,108,97,98,46,115,101,115,115,105,111,110,95,116,101,115,116,115]) { return app.failure([115,101,115,115,105,111,110,32,115,117,105,116,101,32,102,97,105,108,101,100], 1); }
+    return app.success([102,111,117,114,32,76,97,98,32,107,101,114,110,101,108,32,115,117,105,116,101,115,32,112,97,115,115,101,100,10]);
+}

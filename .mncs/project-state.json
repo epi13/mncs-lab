@@ -5,7 +5,8 @@
     "../mncs-language/target/release/mncs test tests/lab/comparison_tests.mncs --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json",
     "../mncs-language/target/release/mncs run-app applications/corpus.json --grant-fs fixtures=corpora --step-budget 120000000",
     "../mncs-language/target/release/mncs run-app applications/audit.json --grant-structured records --grant-fs catalog=experiments/records --grant-fs sources=mncs --grant-fs evidence=evidence --grant-fs pressure=pressure --step-budget 60000000",
-    "python3 scripts/lab_check.py"
+    "../mncs-language/target/release/mncs run-app applications/suites.json --grant-structured records --grant-process executor=../mncs-language/target/release/mncs --step-budget 60000000 -- ../mncs-language/target/release/mncs .:../mncs-test/native:../mncs-stdlib/library",
+    "python3 -m src.mncs_lab.store_link"
   ],
   "milestones": [
     {

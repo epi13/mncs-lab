@@ -167,3 +167,15 @@ def _verify(record_path: Path, store_path: Path, before: dict) -> dict:
     evidence = {"schema_version": "mncs-lab.replay/1", "before": before,
                 "after": _snapshot(record_path), "expected": sidecar, "actual": actual}
     return _readback(stored, descriptor, payload, evidence)
+
+
+if __name__ == "__main__":
+    configured = os.environ.get("MNCS_LAB_STORE")
+    with tempfile.TemporaryDirectory(prefix="lab-store-check-") as work:
+        store = Path(configured).expanduser() if configured else Path(work) / "store"
+        for record in sorted((REPO / "experiments/records").glob("LAB-EXP-*.json")):
+            if record.name.endswith(".store.json") or not record.with_suffix(".store.json").is_file():
+                continue
+            replay_record(record, store)
+            print(f"{record.name}: store round-trip ok")
+    print("Store replay passed")
