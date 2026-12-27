@@ -28,7 +28,6 @@ from .common import (
     LabError,
     application_cli,
     digest_document,
-    digest_record,
     find_executor,
     git_head,
     library_path,
@@ -252,22 +251,26 @@ def execute(definition_path: Path, *, records_dir: Path,
             "pressures": definition.get("pressures", []),
             "evidence": [f"evidence/{exp_id}/observations.json"],
         }
-        record["record_digest"] = digest_record(record)
+        draft = workdir / "draft"
+        draft.mkdir()
+        (draft / "record.json").write_bytes(json.dumps(record).encode("utf-8"))
+        sealed = subprocess.run(
+            [application_cli(), "run-app", str(REPO / "applications/evidence.json"),
+             "--grant-structured", "records", "--grant-fs", "catalog=draft",
+             "--step-budget", "60000000", "--", "report.json"],
+            cwd=workdir, capture_output=True, text=True, timeout=600, check=False)
+        if sealed.returncode:
+            raise LabError(f"evidence generation failed: {sealed.stderr[-1500:]}")
+        report = json.loads((workdir / "report.json").read_bytes())
+        if report.get("schema_version") != "mncs-lab.evidence/1":
+            raise LabError("unexpected evidence schema")
+        compact = report["evidence"]
+        record["record_digest"] = compact["record_digest"]
 
         records_dir.mkdir(parents=True, exist_ok=True)
         record_path = records_dir / f"{exp_id}.json"
         record_path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
 
-        compact = {
-            "record": exp_id,
-            "record_digest": record["record_digest"],
-            "observations": [
-                {k: o[k] for k in ("variant", "kernel", "status", "cases_total",
-                                   "cases_met", "unmet", "result_digest")}
-                for o in observations
-            ],
-            "agreement": record["agreement"],
-        }
         exp_evidence = evidence_dir / exp_id
         exp_evidence.mkdir(parents=True, exist_ok=True)
         (exp_evidence / "observations.json").write_text(

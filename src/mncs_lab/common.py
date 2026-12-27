@@ -24,21 +24,13 @@ def application_cli() -> str:
     return str(REPO.parent / "mncs-language/target/release/mncs")
 
 
-def digest_record(record: dict) -> str:
-    return _digest(record, "digest")
-
-
 def digest_document(document: dict) -> str:
-    return _digest(document, "json")
-
-
-def _digest(record: dict, mode: str) -> str:
     """Send one document to the profile 0.19 seal application."""
     with tempfile.TemporaryDirectory(prefix="lab-seal-") as directory:
-        (Path(directory) / "record.json").write_bytes(json.dumps(record).encode("utf-8"))
+        (Path(directory) / "record.json").write_bytes(json.dumps(document).encode("utf-8"))
         result = run([application_cli(), "run-app", str(REPO / "applications/seal.json"),
                       "--grant-structured", "records", "--grant-fs", f"catalog={directory}",
-                      "--step-budget", "60000000", "--", mode])
+                      "--step-budget", "60000000", "--", "json"])
     digest = result.stdout
     if result.returncode or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
         raise LabError(f"native document digest failed: {result.stderr[-1000:]}")

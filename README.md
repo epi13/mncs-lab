@@ -116,6 +116,7 @@ proof-aware introspection, pressure. Against today's architecture:
 ```text
 .
 ├── mncs/lab/                  # MNCS-native semantics (the canonical Lab)
+│   ├── evidence.mncs          # seal a draft and project its observation summary
 │   ├── witness.mncs           # canonical executor inputs for both witness kinds
 │   ├── preflight.mncs         # definition, checkout and source admission
 │   ├── audit.mncs             # record integrity and file references
@@ -224,6 +225,15 @@ the comparison report and checks the finite label against its code.
 Both modes emit the exact executor corpus and its digest. The runner
 passes those bytes directly to the pinned executor. Native tests compare
 both digests with the ones recorded in LAB-EXP-001.
+
+## Compact evidence
+
+The evidence application reads one record draft from the catalog grant.
+It computes the record digest over the complete draft except for the
+top-level digest field. It also produces the observation summary from
+those same bytes. The summary omits backend and unexecuted case details,
+which remain covered by the digest in the full record. The runner writes
+the returned evidence object to the experiment’s observations file.
 
 ## Experiment audit
 
