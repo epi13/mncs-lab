@@ -3,6 +3,7 @@ mncs 0.19;
 module tests.lab.audit_tests;
 
 use mncs.lab.audit as audit;
+use mncs.lab.agreement as agreement;
 use mncs.lab.preflight as preflight;
 use mncs.lab.query as query;
 use mncs.test.assertions;
@@ -49,4 +50,32 @@ test checkout_requires_repository_revision_and_clean_status() -> (result: TestRe
     let changed: u64 = preflight.checkout_state(Subject { ..subject, revision: replace(pin, 39, 98) }, clean);
     let dirty: u64 = preflight.checkout_state(subject, Checkout { ..clean, status: [77,32,97,10] });
     return from_assertion(equals_bool(true, ok == 0 && wrong == 2 && changed == 2 && dirty == 3, 9519));
+}
+
+test agreement_orders_the_union_by_case_id() -> (result: TestResult) {
+    let empty: [byte; up_to 256] = [];
+    let start: Names = Names { items: [empty; 256], count: 0 };
+    let first: Names = agreement.insert(agreement.insert(start, [122]), [97,97]);
+    let union_ids: Names = agreement.insert(agreement.insert(first, [97]), [122]);
+    let sorted: [[byte; up_to 256]; up_to 256] = agreement.ordered(union_ids);
+    let ok: bool = sorted.len == 3 && query.equal(sorted[0], [97]) && query.equal(sorted[1], [97,97]) && query.equal(sorted[2], [122]);
+    return from_assertion(equals_bool(true, ok, 9520));
+}
+
+test agreement_counts_absent_and_unexecuted_cases_as_gaps() -> (result: TestResult) {
+    let a: ReturnRow = ReturnRow { case_id: [97], executed: true, returned_digest: [1; 32] };
+    let b: ReturnRow = ReturnRow { ..a, case_id: [98] };
+    let c: ReturnRow = ReturnRow { ..a, case_id: [99] };
+    let d: ReturnRow = ReturnRow { ..a, case_id: [100] };
+    let left: Column = Column { variant: [120], cases: [c,b,a] };
+    let right: Column = Column { variant: [121], cases: [a,ReturnRow { ..b, returned_digest: [2; 32] },ReturnRow { ..c, executed: false },d] };
+    let kernel: KernelRows = KernelRows { kernel: [107], columns: [left,right] };
+    let blank: [byte; up_to 512] = [];
+    let empty: Group = Group { items: [blank; 4096], count: 0 };
+    let start: Results = Results { support: empty, conflict: empty, gaps: empty, valid: true };
+    let actual: Results = agreement.collect(start, kernel, [[120],[121]]);
+    let counts: bool = actual.support.count == 1 && actual.conflict.count == 1 && actual.gaps.count == 2;
+    let order: bool = query.equal(actual.gaps.items[0], [107,58,58,99]) && query.equal(actual.gaps.items[1], [107,58,58,100]);
+    let swapped: Results = agreement.collect(start, kernel, [[121],[120]]);
+    return from_assertion(equals_bool(true, actual.valid && counts && order && !swapped.valid, 9521));
 }

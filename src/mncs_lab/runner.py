@@ -24,9 +24,7 @@ import tempfile
 from pathlib import Path
 
 from .common import (
-    CODE_STANDINGS,
     REPO,
-    STANDING_CODES,
     LabError,
     application_cli,
     digest_document,
@@ -134,69 +132,24 @@ def finite_arg(module: str, enum: str, variant: str, discriminant: int) -> dict:
         "discriminant": discriminant}}
 
 
-def _comparison(function: str, args: list) -> dict:
-    """Transport typed arguments and require a single returned value."""
-    with tempfile.TemporaryDirectory(prefix="lab-comparison-") as temp:
-        path = Path(temp) / "args.json"
-        path.write_text(json.dumps(args), encoding="utf-8")
-        result = run([find_executor(), "call", str(REPO / "mncs/lab/comparison.mncs"),
-                      "--module", "mncs.lab.comparison", "--function", function,
-                      "--args", str(path), "--library", str(REPO),
-                      "--step-budget", "1000000"])
-    if result.returncode:
-        raise LabError(f"{function} failed: {result.stderr[-1000:]}")
-    try:
-        doc = json.loads(result.stdout)
-        call = doc["call"]
-        value, = call["returned"]
-        if doc["status"] == call["status"] == "returned":
-            return value
-    except (KeyError, TypeError, ValueError) as exc:
-        raise LabError(f"{function}: invalid native result") from exc
-    raise LabError(f"{function}: unexpected native result")
-
-
-def standing_for_tally(tally: dict, integrity_ok: bool = True) -> str:
-    counts = [int_arg(tally.get(k, 0)) for k in
-              ("supported", "contradicted", "inconclusive", "unknown")]
-    result = _comparison("conclusion", [{"boolean": {"value": integrity_ok}}, *counts])
-    for name, code in STANDING_CODES.items():
-        if result == finite_arg("mncs.lab.outcome", "Standing", name, code):
-            return name
-    raise LabError("unexpected standing identity")
-
-
-def analyze_agreement(per_kernel_cases: dict, variant_ids: list) -> dict:
-    """Align named cases, preserving an empty slot for each missing result."""
-    if len(set(variant_ids)) != len(variant_ids):
-        raise LabError("duplicate variant id")
-    groups = {"SUPPORTED": [], "CONTRADICTED": [], "UNKNOWN": []}
-    for module, by_variant in per_kernel_cases.items():
-        case_ids = sorted({cid for v in variant_ids for cid in by_variant.get(v, {})})
-        for start in range(0, len(case_ids), 32):
-            batch = case_ids[start:start + 32]
-            rows = []
-            for cid in batch:
-                slots = []
-                for variant in variant_ids:
-                    obs = by_variant.get(variant, {}).get(cid)
-                    digest = b""
-                    if obs and obs["executed"]:
-                        digest = bytes.fromhex(obs["returned_digest"].removeprefix("sha256:"))
-                    slots.append({"sequence": {"values": [{"byte": {"value": b}} for b in digest]}})
-                rows.append({"sequence": {"values": slots}})
-            decisions = _comparison("compare_batch", [
-                int_arg(len(variant_ids)), {"sequence": {"values": rows}}])
-            codes = decisions["sequence"]["values"]
-            for cid, code in zip(batch, codes, strict=True):
-                groups[CODE_STANDINGS[code["integer"]["value"]]].append(f"{module}::{cid}")
-    return {
-        "compared": sum(map(len, groups.values())),
-        "agreements": groups["SUPPORTED"],
-        "disagreements": groups["CONTRADICTED"],
-        "unknowns": groups["UNKNOWN"],
-        "tally": {k.lower(): len(groups.get(k, [])) for k in STANDING_CODES},
+def analyze_agreement(columns: dict, variants: list, workdir: Path) -> dict:
+    request = {
+        "schema_version": "mncs-lab.comparison/1",
+        "variants": [v["id"] for v in variants],
+        "kernels": [{"kernel": name, "columns": runs} for name, runs in columns.items()],
     }
+    (workdir / "comparison.json").write_text(json.dumps(request), encoding="utf-8")
+    result = subprocess.run(
+        [application_cli(), "run-app", str(REPO / "applications/agreement.json"),
+         "--grant-structured", "records", "--step-budget", "60000000", "--",
+         "comparison.json", "analysis.json"],
+        cwd=workdir, capture_output=True, text=True, timeout=600, check=False)
+    if result.returncode:
+        raise LabError(f"native comparison failed: {result.stderr[-1500:]}")
+    report = json.loads((workdir / "analysis.json").read_bytes())
+    if report.get("schema_version") != "mncs-lab.analysis/1":
+        raise LabError("unexpected comparison schema")
+    return report
 
 
 def run_witness(executor: str, source: Path, backend: str, corpus_doc: dict,
@@ -234,14 +187,14 @@ def execute(definition_path: Path, *, records_dir: Path,
     with tempfile.TemporaryDirectory(prefix="lab-exp-") as tmp:
         workdir = Path(tmp)
         observations = []
-        per_kernel_cases: dict[str, dict[str, dict[str, dict]]] = {}
+        columns: dict[str, list] = {}
         for variant in variants:
             backend = variant["backend"]
             for module, corpus in corpora.items():
                 result = run_corpus(executor, sources[module], backend, corpus,
                                     workdir / f"{variant['id']}-{module}")
-                detail = {row["case_id"]: row for row in result["cases"]}
-                unexecuted = sorted(cid for cid, o in detail.items() if not o["executed"])
+                detail = result["cases"]
+                unexecuted = sorted(row["case_id"] for row in detail if not row["executed"])
                 observations.append({
                     "variant": variant["id"],
                     "backend": backend,
@@ -253,7 +206,7 @@ def execute(definition_path: Path, *, records_dir: Path,
                     "unexecuted": unexecuted,
                     "result_digest": "sha256:" + result["result_digest"],
                 })
-                per_kernel_cases.setdefault(module, {})[variant["id"]] = detail
+                columns.setdefault(module, []).append({"variant": variant["id"], "cases": detail})
 
         # Variant integrity: every non-baseline variant must form a
         # controlled pair with the baseline along the intended dimension.
@@ -276,18 +229,14 @@ def execute(definition_path: Path, *, records_dir: Path,
             raise LabError(f"variant integrity witness failed: {integrity_witnesses}")
 
         # Agreement: same case, same returned bytes, across every variant.
-        analysis = analyze_agreement(
-            per_kernel_cases, [x["id"] for x in variants])
-        agreements = analysis["agreements"]
-        disagreements = analysis["disagreements"]
-        unknowns = analysis["unknowns"]
+        analysis = analyze_agreement(columns, variants, workdir)
         tally = analysis["tally"]
-        standing = standing_for_tally(tally)
+        standing = analysis["standing"]
 
         # Standing witness: mncs.lab.outcome classifies the observed tally;
         # the recorded conclusion must match MNCS, else fail closed.
         outcome_source = sources["mncs.lab.outcome"]
-        standing_index = STANDING_CODES[standing]
+        standing_index = analysis["code"]
         corpus_doc = witness_corpus(
             "mncs.lab.outcome", "classify",
             [int_arg(tally["supported"]), int_arg(tally["contradicted"]),
@@ -320,12 +269,8 @@ def execute(definition_path: Path, *, records_dir: Path,
             "controls": definition["controls"],
             "observations": observations,
             "variant_integrity": {"ok": True, "witnesses": integrity_witnesses},
-            "agreement": {
-                "compared": len(agreements) + len(disagreements) + len(unknowns),
-                "agreements": agreements,
-                "disagreements": disagreements,
-                "unknowns": unknowns,
-            },
+            "agreement": {key: analysis[key] for key in
+                          ("compared", "agreements", "disagreements", "unknowns")},
             "tally": tally,
             "standing": {
                 "value": standing,

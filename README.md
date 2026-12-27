@@ -118,6 +118,7 @@ proof-aware introspection, pressure. Against today's architecture:
 ├── mncs/lab/                  # MNCS-native semantics (the canonical Lab)
 │   ├── preflight.mncs         # definition, checkout and source admission
 │   ├── audit.mncs             # record integrity and file references
+│   ├── agreement.mncs         # align returns by case ID and tally outcomes
 │   ├── comparison.mncs        # ordered cases, record validation and standing
 │   ├── outcome.mncs           # hypothesis-standing algebra
 │   ├── variants.mncs          # controlled-comparison (variant integrity)
@@ -130,7 +131,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 19 application tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 21 application tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -182,8 +183,10 @@ remains pinned for the kernel experiments.
 
 ## Comparison and fixture integrity
 
-The native comparison consumes ordered batches of up to 32 cases, each
-with up to 256 variant slots. A missing return occupies an empty slot.
+The agreement application aligns admitted observations by case ID across
+up to 256 variants. It preserves kernel order and sorts the union of case
+IDs within each kernel. It accepts up to 256 case IDs per kernel and
+4096 outcomes in total. A missing return occupies an empty slot.
 Incomplete rows and empty tallies are UNKNOWN. A disagreement in a complete
 row contradicts the hypothesis even if other rows are incomplete. Invalid
 variant integrity makes the tally inconclusive. The native observation application

@@ -13,10 +13,6 @@ REPO = Path(__file__).resolve().parents[2]
 
 LANGUAGE_REVISION_FILE = "docs/TOOLCHAIN.md"  # records the pinned revision, not the mechanism
 
-STANDING_CODES = {"SUPPORTED": 0, "CONTRADICTED": 1, "INCONCLUSIVE": 2, "UNKNOWN": 3}
-CODE_STANDINGS = {v: k for k, v in STANDING_CODES.items()}
-
-
 class LabError(RuntimeError):
     pass
 
