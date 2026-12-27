@@ -3,6 +3,7 @@ mncs 0.19;
 module tests.lab.query_tests;
 
 use mncs.lab.prove as prove;
+use mncs.lab.schedule as schedule;
 use mncs.lab.execute as execute;
 use mncs.lab.query as query;
 use mncs.lab.corpus as corpus;
@@ -207,4 +208,29 @@ test proof_keeps_baseline_before_variant() -> (result: TestResult) {
     let ordered: bool = query.equal(pair.pair[0], [122]) && query.equal(pair.pair[1], [97]);
     let digests: bool = query.equal(pair.corpus_digest, [97]) && query.equal(pair.result_digest, [98]);
     return from_assertion(equals_bool(true, pair.met && ordered && digests, 9531));
+}
+
+test schedule_rejects_duplicate_or_missing_dimensions() -> (result: TestResult) {
+    let a: Target = Target { id: [97], backend: [120] };
+    let b: Target = Target { id: [98], backend: [121] };
+    let task: Task = Task { kernel: [107], source: [115], corpus: [99] };
+    let plan: Schedule = Schedule { variants: [a,b], tasks: [task] };
+    let variants: bool = schedule.valid(plan) && !schedule.valid(Schedule { ..plan, variants: [a,a] }) && !schedule.valid(Schedule { ..plan, variants: [a] });
+    let tasks: bool = !schedule.valid(Schedule { ..plan, tasks: [] }) && !schedule.valid(Schedule { ..plan, tasks: [task,task] });
+    return from_assertion(equals_bool(true, variants && tasks, 9532));
+}
+
+test schedule_groups_columns_without_reordering_observations() -> (result: TestResult) {
+    let a: Target = Target { id: [97], backend: [120] };
+    let b: Target = Target { id: [98], backend: [121] };
+    let task: Task = Task { kernel: [122], source: [115], corpus: [99] };
+    let plan: Schedule = Schedule { variants: [a,b], tasks: [task,Task { ..task, kernel: [107] }] };
+    let start: Matrix = schedule.empty();
+    let sample: Samples = Samples { variant: b.id, cases: [] };
+    let row: RunObservation = RunObservation { ..start.rows[0], variant: b.id, kernel: task.kernel };
+    let matrix: Matrix = Matrix { rows: replace(start.rows, 2, row), samples: replace(start.samples, 2, sample) };
+    let request: ComparisonRequest = schedule.group(plan, matrix);
+    let order: bool = request.observations.len == 4 && query.equal(request.observations[2].kernel, [122]);
+    let grouped: bool = query.equal(request.kernels[0].columns[1].variant, [98]) && request.kernels[1].columns[0].variant.len == 0;
+    return from_assertion(equals_bool(true, order && grouped, 9533));
 }

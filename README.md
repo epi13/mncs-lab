@@ -132,6 +132,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── variants.mncs          # controlled-comparison (variant integrity)
 │   ├── query.mncs             # bounded record and pressure queries
 │   ├── execute.mncs           # launch and capture pinned corpus runs
+│   ├── schedule.mncs          # run the variant and kernel matrix
 │   ├── observation.mncs       # case admission and return digests
 │   ├── replay.mncs            # Store binding and replay isolation
 │   ├── publication.mncs       # Store payload and descriptor encoding
@@ -140,7 +141,7 @@ proof-aware introspection, pressure. Against today's architecture:
 │   ├── freshness.mncs         # source-byte checks over granted files
 │   └── session.mncs           # interactive-session policy (no live session yet)
 ├── applications/              # native catalog, freshness, corpus and digest checks
-├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 31 application tests)
+├── tests/lab/                 # mncs test suites proving the kernels (41 kernel tests, 33 application tests)
 ├── corpora/                   # executable kernel corpora (frozen with SHA256SUMS)
 ├── experiments/
 │   ├── definitions/           # typed experiment definitions (revision-pinned)
@@ -238,6 +239,19 @@ matching repository names, exact revisions, clean tracked trees and matching
 source bytes under the read-only `mncs/lab` grant. It rejects kernel files
 over 16 KiB and accepts up to 256 subjects. The definition must describe
 at least two variants with four dimension codes each.
+
+## Experiment scheduling
+
+The runner stages each corpus once. The native schedule application reads
+the ordered variants and kernel tasks from a `mncs-lab.schedule/1` file.
+It checks for empty or duplicated IDs and requires at least two variants
+and one kernel. Each dimension is bounded at 256 entries, with at most
+4,096 runs in total. The process and application budgets still apply.
+
+The scheduler runs all kernels for each variant in declaration order.
+It writes a comparison request only after every run passes observation
+admission. The record keeps that execution order. The comparison uses
+one column per variant for each kernel, drawn from the same results.
 
 ## Witness generation
 
@@ -344,8 +358,8 @@ family-wide declarations in the Commons exchange:
 
 ## What host code remains and why
 
-Python still resolves tools and Git checkouts, schedules the experiment
-steps, transfers files between native applications, and calls the embedded
+Python still resolves tools and Git checkouts, stages corpus files,
+coordinates the native applications, and calls the embedded
 Store for durable writes and reads. The suite and corpus launchers run
 their executors through explicit MNCS process grants. Record queries,
 assembly, observation admission, and Store readback checks run in MNCS.

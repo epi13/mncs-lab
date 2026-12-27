@@ -65,31 +65,7 @@ def load_definition(path: Path) -> dict:
     return definition
 
 
-def run_corpus(executor: str, source: Path, backend: str, corpus: Path,
-               out_dir: Path, *, subject: tuple[str, str]) -> dict:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "expected.json").write_bytes(corpus.read_bytes())
-    completed = subprocess.run(
-        [application_cli(), "run-app", str(REPO / "applications/execute.json"),
-         "--grant-structured", "records", "--grant-process", f"executor={executor}",
-         "--step-budget", "60000000", "--", executor, str(source), backend,
-         "expected.json", "observations.json", *subject],
-        cwd=out_dir, capture_output=True, text=True, check=False, timeout=600)
-    if completed.returncode:
-        raise LabError(f"{corpus.name}: observation refused: {completed.stderr[-1500:]}")
-    summary = json.loads((out_dir / "observations.json").read_bytes())
-    if summary.get("schema_version") != "mncs-lab.admitted-run/1":
-        raise LabError("unexpected observation schema")
-    return summary
-
-
-def analyze_agreement(columns: dict, variants: list, workdir: Path) -> dict:
-    request = {
-        "schema_version": "mncs-lab.comparison/1",
-        "variants": [v["id"] for v in variants],
-        "kernels": [{"kernel": name, "columns": runs} for name, runs in columns.items()],
-    }
-    (workdir / "comparison.json").write_text(json.dumps(request), encoding="utf-8")
+def analyze_agreement(workdir: Path) -> dict:
     result = subprocess.run(
         [application_cli(), "run-app", str(REPO / "applications/agreement.json"),
          "--grant-structured", "records", "--step-budget", "60000000", "--",
@@ -114,28 +90,27 @@ def execute(definition_path: Path, *, records_dir: Path,
         raise LabError(f"executor unavailable: {selected}")
     executor = str(Path(program).absolute())
     version = run([executor, "--version"], timeout=60)
-    variants = definition["variants"]
-
-    corpora = {k: REPO / v for k, v in definition["corpora"].items()}
-    for name, path in corpora.items():
-        if not path.is_file():
-            raise LabError(f"missing corpus for {name}: {path}")
     sources = {s["module"]: REPO / s["source"] for s in definition["subjects"]}
 
     with tempfile.TemporaryDirectory(prefix="lab-exp-") as tmp:
         workdir = Path(tmp)
-        observations = []
-        columns: dict[str, list] = {}
-        for variant in variants:
-            backend = variant["backend"]
-            for module, corpus in corpora.items():
-                result = run_corpus(executor, sources[module], backend, corpus,
-                                    workdir / f"{variant['id']}-{module}",
-                                    subject=(variant["id"], module))
-                observations.append(result["observation"])
-                columns.setdefault(module, []).append({"variant": variant["id"], "cases": result["cases"]})
-
-        analysis = analyze_agreement(columns, variants, workdir)
+        tasks = []
+        for index, (module, path) in enumerate(definition["corpora"].items()):
+            corpus = f"corpus-{index}.json"
+            (workdir / corpus).write_bytes((REPO / path).read_bytes())
+            tasks.append({"kernel": module, "source": str(sources[module]), "corpus": corpus})
+        schedule = {"schema_version": "mncs-lab.schedule/1",
+                    "variants": definition["variants"], "tasks": tasks}
+        (workdir / "schedule.json").write_bytes(json.dumps(schedule).encode())
+        executed = subprocess.run(
+            [application_cli(), "run-app", str(REPO / "applications/schedule.json"),
+             "--grant-structured", "records", "--grant-process", f"executor={executor}",
+             "--step-budget", "128000000", "--", executor, "schedule.json", "comparison.json"],
+            cwd=workdir, capture_output=True, text=True, timeout=600, check=False)
+        if executed.returncode:
+            raise LabError(f"native experiment schedule failed: {executed.stderr[-1500:]}")
+        analysis = analyze_agreement(workdir)
+        comparison = json.loads((workdir / "comparison.json").read_bytes())
         (workdir / "definition.json").write_bytes(json.dumps(definition).encode())
         checked = subprocess.run(
             [application_cli(), "run-app", str(REPO / "applications/prove.json"),
@@ -152,7 +127,7 @@ def execute(definition_path: Path, *, records_dir: Path,
         bundle = {
             "definition": definition,
             "analysis": analysis,
-            "observations": observations,
+            "observations": comparison["observations"],
             "integrity_witnesses": proofs["integrity_witnesses"],
             "standing_witness": proofs["standing_witness"],
             "executed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
