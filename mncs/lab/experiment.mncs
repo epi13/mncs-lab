@@ -123,7 +123,7 @@ fn resolve(meta: Metadata, subjects: [Subject; up_to 256]) -> (result: Resolved)
 }
 
 fn optional_record(context: ApplicationContext) -> (result: [byte; up_to 1024]) {
-    if context.argv_count == 4 { return context.argv[3]; }
+    if context.argv_count == 4 && context.argv.len >= 4 { return context.argv[3]; }
     return [];
 }
 
@@ -141,7 +141,7 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
     effect structured_write authorized_by records
     effect sha256_digest authorized_by records
 {
-    if context.argv_count != 3 && context.argv_count != 4 { return app.failure([101, 120, 112, 101, 99, 116, 101, 100, 32, 101, 120, 101, 99, 117, 116, 111, 114, 44, 32, 114, 101, 113, 117, 101, 115, 116, 44, 32, 114, 101, 112, 111, 114, 116, 32, 97, 110, 100, 32, 111, 112, 116, 105, 111, 110, 97, 108, 32, 114, 101, 99, 111, 114, 100, 32, 112, 97, 116, 104], 2); }
+    if context.argv_count != context.argv.len || context.argv.len < 3 || context.argv.len > 4 { return app.failure([101, 120, 112, 101, 99, 116, 101, 100, 32, 101, 120, 101, 99, 117, 116, 111, 114, 44, 32, 114, 101, 113, 117, 101, 115, 116, 44, 32, 114, 101, 112, 111, 114, 116, 32, 97, 110, 100, 32, 111, 112, 116, 105, 111, 110, 97, 108, 32, 114, 101, 99, 111, 114, 100, 32, 112, 97, 116, 104], 2); }
     let record_path: [byte; up_to 1024] = optional_record(context);
     let schema: [byte; up_to 64] = [109,110,99,115,45,108,97,98,46,114,117,110,47,49];
     let meta: Metadata = structured_project(context.argv[1], schema, [123,34,100,101,102,105,110,105,116,105,111,110,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,44,34,101,120,101,99,117,116,101,100,95,97,116,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,44,34,116,111,111,108,99,104,97,105,110,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);

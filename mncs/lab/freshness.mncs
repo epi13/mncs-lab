@@ -115,10 +115,10 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
     effect fs_list authorized_by sources
     effect fs_read authorized_by sources
 {
-    if context.argv_count < 3 { return app.failure([101,120,112,101,99,116,101,100,32,108,105,115,116,124,115,116,97,108,101,32,72,69,65,68,124,45,32,82,69,67,79,82,68,46,46,46,10], 2); }
+    if context.argv_count != context.argv.len || context.argv.len < 3 { return app.failure([101,120,112,101,99,116,101,100,32,108,105,115,116,124,115,116,97,108,101,32,72,69,65,68,124,45,32,82,69,67,79,82,68,46,46,46,10], 2); }
     let stale_only: bool = query.equal(context.argv[0], [115,116,97,108,101]);
     if !stale_only && !query.equal(context.argv[0], [108,105,115,116]) { return app.failure([117,110,107,110,111,119,110,32,113,117,101,114,121,10], 2); }
-    let paths: [[byte; up_to 1024]; up_to 256] = context.argv[2..context.argv_count];
+    let paths: [[byte; up_to 1024]; up_to 256] = context.argv[2..context.argv.len];
     iterate i over paths carrying w: ByteWriter = out.open() {
         next w = inspect(w, paths[i], context.argv[1], stale_only);
     }

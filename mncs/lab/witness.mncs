@@ -69,7 +69,7 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
     effect structured_write authorized_by records
     effect sha256_digest authorized_by records
 {
-    if context.argv_count != 3 { return app.failure([101,120,112,101,99,116,101,100,32,118,97,114,105,97,110,116,32,105,110,100,101,120,32,111,114,32,115,116,97,110,100,105,110,103,44,32,105,110,112,117,116,32,97,110,100,32,111,117,116,112,117,116], 2); }
+    if context.argv_count != 3 || context.argv.len < 3 { return app.failure([101,120,112,101,99,116,101,100,32,118,97,114,105,97,110,116,32,105,110,100,101,120,32,111,114,32,115,116,97,110,100,105,110,103,44,32,105,110,112,117,116,32,97,110,100,32,111,117,116,112,117,116], 2); }
     let w: ByteWriter = generate(context);
     if !w.ok || w.len == 0 { return app.failure([105,110,118,97,108,105,100,32,119,105,116,110,101,115,115,32,111,114,32,111,117,116,112,117,116,32,111,118,101,114,102,108,111,119], 1); }
     let corpus: [byte; up_to 1024] = out.finish(w);

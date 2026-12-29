@@ -123,7 +123,7 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
     effect structured_write authorized_by records
     effect sha256_digest authorized_by records
 {
-    if context.argv_count != 3 { return app.failure([101,120,112,101,99,116,101,100,32,101,120,101,99,117,116,111,114,44,32,115,99,104,101,100,117,108,101,32,97,110,100,32,99,111,109,112,97,114,105,115,111,110,32,111,117,116,112,117,116], 2); }
+    if context.argv_count != 3 || context.argv.len < 3 { return app.failure([101,120,112,101,99,116,101,100,32,101,120,101,99,117,116,111,114,44,32,115,99,104,101,100,117,108,101,32,97,110,100,32,99,111,109,112,97,114,105,115,111,110,32,111,117,116,112,117,116], 2); }
     let plan: Schedule = structured_read(context.argv[1], [109,110,99,115,45,108,97,98,46,115,99,104,101,100,117,108,101,47,49]);
     let batch: ScheduledBatch = run(context, plan, []);
     if batch.error.len > 0 { return app.failure(batch.error, 1); }

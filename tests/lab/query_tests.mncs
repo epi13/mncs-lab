@@ -2,6 +2,7 @@ mncs 0.19;
 
 module tests.lab.query_tests;
 
+use mncs.std.application.v1 as app;
 use mncs.lab.evidence as evidence;
 use mncs.lab.prove as prove;
 use mncs.lab.schedule as schedule;
@@ -154,6 +155,18 @@ test expected_failures_are_met_but_have_no_return_value() -> (result: TestResult
     return from_assertion(equals_bool(true, counts && order && query.equal(row.result_digest, [115,104,97,50,53,54,58,102]), 9524));
 }
 
+fn record_arguments() -> (result: bool) {
+    let args: ApplicationContext = ApplicationContext {
+        application_identity: [0; 32], argv: [[97], [98], [99], [100]], argv_count: 4,
+        environment: [], environment_count: 0, current_dir: [], stdin: []
+    };
+    let short: ApplicationContext = ApplicationContext { ..args, argv: [[97], [98], [99]] };
+    let absent: ApplicationContext = ApplicationContext { ..short, argv_count: 3 };
+    return experiment.optional_record(args) == [100]
+        && experiment.optional_record(short).len == 0
+        && experiment.optional_record(absent).len == 0;
+}
+
 fn identity_boundaries() -> (result: bool) {
     if evidence.valid_identity_prefix([]) || evidence.valid_identity_prefix([[]]) { return false; }
     if evidence.valid_identity_prefix([[34, 34]]) || evidence.valid_identity_prefix([[49, 50, 51]]) { return false; }
@@ -200,7 +213,7 @@ test capture_requires_a_pinned_result_header_and_top_level_cases() -> (result: T
     if parts.len != 3 { return from_assertion(equals_bool(true, false, 9529)); }
     let intact: bool = parts[0] == [123] && parts[1] == prefix && parts[2] == suffix;
     let missing: bool = execute.trailer([first]).len == 0 && execute.trailer([]).len == 0;
-    return from_assertion(equals_bool(true, intact && missing && identity_boundaries(), 9529));
+    return from_assertion(equals_bool(true, intact && missing && identity_boundaries() && record_arguments(), 9529));
 }
 
 test proof_requires_one_met_witness() -> (result: TestResult) {

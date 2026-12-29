@@ -26,7 +26,7 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
     effect fs_list authorized_by output
     effect fs_write authorized_by output
 {
-    if context.argv_count != 4 || !staging.unused() { return app.failure([101,120,112,101,99,116,101,100,32,102,111,117,114,32,97,114,103,117,109,101,110,116,115,32,97,110,100,32,101,109,112,116,121,32,111,117,116,112,117,116,32,100,105,114,101,99,116,111,114,121], 2); }
+    if context.argv_count != 4 || context.argv.len < 4 || !staging.unused() { return app.failure([101,120,112,101,99,116,101,100,32,102,111,117,114,32,97,114,103,117,109,101,110,116,115,32,97,110,100,32,101,109,112,116,121,32,111,117,116,112,117,116,32,100,105,114,101,99,116,111,114,121], 2); }
     let executed: ApplicationExit = experiment.main(context);
     if executed.exit_code != 0 { return executed; }
     let report: Compact = structured_project(context.argv[2], [109,110,99,115,45,108,97,98,46,101,118,105,100,101,110,99,101,47,49], [123,125]);

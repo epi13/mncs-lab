@@ -113,7 +113,7 @@ fn store_sidecar(context: ApplicationContext) -> (result: ApplicationExit)
     effect fs_list authorized_by output
     effect fs_write authorized_by output
 {
-    if context.argv_count != 3 || !staging.unused() { return app.failure([105, 110, 118, 97, 108, 105, 100, 32, 97, 114, 103, 117, 109, 101, 110, 116, 115, 32, 111, 114, 32, 111, 99, 99, 117, 112, 105, 101, 100, 32, 111, 117, 116, 112, 117, 116], 2); }
+    if context.argv_count != 3 || context.argv.len < 3 || !staging.unused() { return app.failure([105, 110, 118, 97, 108, 105, 100, 32, 97, 114, 103, 117, 109, 101, 110, 116, 115, 32, 111, 114, 32, 111, 99, 99, 117, 112, 105, 101, 100, 32, 111, 117, 116, 112, 117, 116], 2); }
     let result_state: ApplicationExit = main(context);
     if result_state.exit_code != 0 { return result_state; }
     let report: Receipt = structured_read(context.argv[2], [109, 110, 99, 115, 45, 108, 97, 98, 46, 114, 101, 99, 101, 105, 112, 116, 47, 49]);

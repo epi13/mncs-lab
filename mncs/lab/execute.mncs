@@ -61,6 +61,7 @@ fn launch_pages(context: ApplicationContext, source: [byte; up_to 1024], backend
     capability executor
     effect process_run authorized_by executor
 {
+    if context.argv.len == 0 { return []; }
     let limits: ProcessResourceEnvelope = ProcessResourceEnvelope {
         memory_high_bytes: 0, memory_max_bytes: 0, swap_max_bytes: 0, has_swap_max: false, process_max: 0
     };
@@ -86,13 +87,15 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
     effect structured_write authorized_by records
     effect sha256_digest authorized_by records
 {
-    if context.argv_count != 5 && context.argv_count != 7 { return app.failure([101,120,112,101,99,116,101,100,32,101,120,101,99,117,116,111,114,44,32,115,111,117,114,99,101,44,32,98,97,99,107,101,110,100,44,32,99,111,114,112,117,115,44,32,114,101,112,111,114,116,32,97,110,100,32,111,112,116,105,111,110,97,108,32,118,97,114,105,97,110,116,32,97,110,100,32,107,101,114,110,101,108], 2); }
+    // Five required arguments and an optional pair of observation paths.
+    let extra: bool = context.argv.len > 5;
+    if context.argv_count != context.argv.len || context.argv.len < 5 || (extra && context.argv.len != 7) { return app.failure([101,120,112,101,99,116,101,100,32,101,120,101,99,117,116,111,114,44,32,115,111,117,114,99,101,44,32,98,97,99,107,101,110,100,44,32,99,111,114,112,117,115,44,32,114,101,112,111,114,116,32,97,110,100,32,111,112,116,105,111,110,97,108,32,118,97,114,105,97,110,116,32,97,110,100,32,107,101,114,110,101,108], 2); }
     let corpus: Corpus = structured_read(context.argv[3], [48,46,49]);
     let body: [[byte; up_to 4096]; up_to 1024] = launch(context, context.argv[1], context.argv[2], context.argv[3], []);
     if body.len == 0 { return app.failure([105,110,99,111,109,112,108,101,116,101,32,112,114,111,99,101,115,115,32,111,114,32,117,110,101,120,112,101,99,116,101,100,32,101,120,112,101,114,105,109,101,110,116,32,114,101,115,117,108,116,32,108,97,121,111,117,116], 1); }
     let raw: ResultSet = structured_decode_project(body, [], [123,34,99,97,115,101,115,46,42,46,114,101,116,117,114,110,101,100,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
     let material: Material = structured_decode_project(body, [], [123,34,99,97,115,101,115,34,58,123,34,97,115,99,105,105,95,106,115,111,110,95,112,97,103,101,115,34,58,116,114,117,101,125,125]);
-    if context.argv_count == 7 {
+    if context.argv.len == 7 {
         return observation.admit(corpus, raw, material, context.argv[4], [context.argv[5], context.argv[2], context.argv[6]]);
     }
     return observation.admit(corpus, raw, material, context.argv[4], []);

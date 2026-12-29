@@ -22,7 +22,7 @@ fn main(context: ApplicationContext) -> (result: ApplicationExit)
     effect structured_write authorized_by records
 {
     let n: u64 = fs_list_count();
-    if context.argv_count != 1 || n > 64 { return app.failure([101,120,112,101,99,116,101,100,32,111,117,116,112,117,116,32,97,110,100,32,97,116,32,109,111,115,116,32,54,52,32,101,110,116,114,105,101,115], 2); }
+    if context.argv_count != 1 || context.argv.len < 1 || n > 64 { return app.failure([101,120,112,101,99,116,101,100,32,111,117,116,112,117,116,32,97,110,100,32,97,116,32,109,111,115,116,32,54,52,32,101,110,116,114,105,101,115], 2); }
     let pad: [byte; 64] = [0; 64];
     let blank: [byte; up_to 64] = [];
     let entries: [byte; up_to 64] = pad[0..n];
