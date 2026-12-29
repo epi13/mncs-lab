@@ -2,6 +2,7 @@ mncs 0.19;
 
 module tests.lab.query_tests;
 
+use mncs.lab.evidence as evidence;
 use mncs.lab.prove as prove;
 use mncs.lab.schedule as schedule;
 use mncs.lab.experiment as experiment;
@@ -148,8 +149,16 @@ test expected_failures_are_met_but_have_no_return_value() -> (result: TestResult
     let summary: observation.Summary = observation.Summary { met: true, schema_version: [], status: [80,65,83,83], cases: [z,b,a], result_digest: [102] };
     let row: RunObservation = observation.summarize(summary, [118], [98], [107]);
     let counts: bool = row.cases_met == 3 && row.cases_total == 3 && row.unmet.len == 0;
-    let order: bool = row.unexecuted.len == 2 && query.equal(row.unexecuted[0], [97]) && query.equal(row.unexecuted[1], [122]);
+    if row.unexecuted.len != 2 { return from_assertion(equals_bool(true, false, 9524)); }
+    let order: bool = query.equal(row.unexecuted[0], [97]) && query.equal(row.unexecuted[1], [122]);
     return from_assertion(equals_bool(true, counts && order && query.equal(row.result_digest, [115,104,97,50,53,54,58,102]), 9524));
+}
+
+fn identity_boundaries() -> (result: bool) {
+    if evidence.valid_identity_prefix([]) || evidence.valid_identity_prefix([[]]) { return false; }
+    if evidence.valid_identity_prefix([[34, 34]]) || evidence.valid_identity_prefix([[49, 50, 51]]) { return false; }
+    if evidence.valid_identity_prefix([[34, 97, 34], [98]]) { return false; }
+    return evidence.valid_identity_prefix([[34, 97, 34]]);
 }
 
 test store_receipt_requires_success_and_matching_ids() -> (result: TestResult) {
@@ -188,9 +197,10 @@ test capture_requires_a_pinned_result_header_and_top_level_cases() -> (result: T
     let prefix: [byte; up_to 4096] = [10,32,32,34,99,97];
     let suffix: [byte; up_to 4096] = [115,101,115,34,58,91,93,44,34,115,116,97,116,117,115,34,58,34,80,65,83,83,34,125];
     let parts: [[byte; up_to 4096]; up_to 1024] = execute.trailer([first, prefix, suffix]);
-    let intact: bool = parts.len == 3 && parts[0] == [123] && parts[1] == prefix && parts[2] == suffix;
+    if parts.len != 3 { return from_assertion(equals_bool(true, false, 9529)); }
+    let intact: bool = parts[0] == [123] && parts[1] == prefix && parts[2] == suffix;
     let missing: bool = execute.trailer([first]).len == 0 && execute.trailer([]).len == 0;
-    return from_assertion(equals_bool(true, intact && missing, 9529));
+    return from_assertion(equals_bool(true, intact && missing && identity_boundaries(), 9529));
 }
 
 test proof_requires_one_met_witness() -> (result: TestResult) {
@@ -232,7 +242,9 @@ test schedule_groups_columns_without_reordering_observations() -> (result: TestR
     let row: RunObservation = RunObservation { ..start.rows[0], variant: b.id, kernel: task.kernel };
     let matrix: Matrix = Matrix { rows: replace(start.rows, 2, row), samples: replace(start.samples, 2, sample) };
     let request: ComparisonRequest = schedule.group(plan, matrix);
-    let order: bool = request.observations.len == 4 && query.equal(request.observations[2].kernel, [122]);
+    if request.observations.len != 4 || request.kernels.len != 2 { return from_assertion(equals_bool(true, false, 9533)); }
+    let order: bool = query.equal(request.observations[2].kernel, [122]);
+    if request.kernels[0].columns.len != 2 || request.kernels[1].columns.len != 2 { return from_assertion(equals_bool(true, false, 9533)); }
     let grouped: bool = query.equal(request.kernels[0].columns[1].variant, [98]) && request.kernels[1].columns[0].variant.len == 0;
     return from_assertion(equals_bool(true, order && grouped, 9533));
 }
@@ -243,6 +255,7 @@ test experiment_uses_definition_order_and_backends() -> (result: TestResult) {
     let plan: prove.Plan = prove.Plan { intended_dimension: 0, variants: [first,second] };
     let task: Task = Task { kernel: [107], source: [115], corpus: [99] };
     let run: Schedule = experiment.schedule_for(plan, [task]);
+    if run.variants.len != 2 { return from_assertion(equals_bool(true, false, 9534)); }
     let order: bool = query.equal(run.variants[0].id, first.id) && query.equal(run.variants[1].id, second.id);
     let backends: bool = query.equal(run.variants[0].backend, first.backend) && query.equal(run.variants[1].backend, second.backend);
     return from_assertion(equals_bool(true, schedule.valid(run) && order && backends, 9534));
