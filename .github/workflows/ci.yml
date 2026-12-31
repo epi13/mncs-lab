@@ -78,7 +78,7 @@ jobs:
           ../mncs-language/target/release/mncs run-app applications/observation.json --grant-structured records --step-budget 60000000 -- corpora/lab-outcome-corpus.json target/outcome/result.json target/outcome/observations.json
       - name: Execute pinned kernel suites and audit complete reports
         env:
-          MNCS_LIBRARY_PATH: .:${{ github.workspace }}/.dependencies/mncs-test/native:${{ github.workspace }}/.dependencies/mncs-language/library
+          MNCS_LIBRARY_PATH: .:${{ github.workspace }}/.dependencies/mncs-test/native:${{ github.workspace }}/mncs-stdlib/library
         run: |
           ./mncs-executor test tests/lab/outcome_tests.mncs --format json > outcome-report.json
           ./mncs-executor test tests/lab/comparison_tests.mncs --format json > comparison-report.json
@@ -91,7 +91,7 @@ jobs:
           MNCS_FAMILY_ROOT: ${{ github.workspace }}/.dependencies
           MNCS_BIN: ${{ github.workspace }}/.dependencies/mncs-language/target/release/mncs
           MNCS_TEST_NATIVE: ${{ github.workspace }}/.dependencies/mncs-test/native
-          MNCS_LANGUAGE_LIBRARY: ${{ github.workspace }}/.dependencies/mncs-language/library
+          MNCS_LANGUAGE_LIBRARY: ${{ github.workspace }}/mncs-stdlib/library
           MNCS_LANGUAGE_ROOT: ${{ github.workspace }}/.dependencies/mncs-language
           MNCS_STORE_PYTHON: ${{ github.workspace }}/.dependencies/mncs-store/python
           MNCS_LAB_STORE: ${{ runner.temp }}/mncs-lab-store

@@ -9,7 +9,7 @@ Place both under a `lab/` directory on `MNCS_LIBRARY_PATH` (module names
 mirror the path) and run:
 
 ```bash
-LIB="<libdir>:/path/to/mncs-test/native:/path/to/mncs-language/library"
+LIB="<libdir>:/path/to/mncs-test/native:/path/to/mncs-stdlib/library"
 MNCS_LIBRARY_PATH="$LIB" mncs test lab/nosuite.mncs --format text
 MNCS_LIBRARY_PATH="$LIB" mncs test lab/withsuite.mncs --format text
 ```

@@ -52,7 +52,7 @@ assembled by `mncs_lab.library_path()`:
 
 1. this repository root (Lab kernels and suites);
 2. `../mncs-test/native` (native assertions/suite semantics);
-3. `../mncs-language/library` (standard library).
+3. `../mncs-stdlib/library` (standard library).
 
 Every test-bearing module must `use mncs.test.suite` (see LAB-PRESS-003);
 module names mirror file paths relative to a library root.

@@ -47,7 +47,7 @@ def find_executor() -> str:
 
 def library_path() -> str:
     """MNCS_LIBRARY_PATH roots for Lab suites: repo root first, then the
-    native Test framework and the language library from the sibling
+    native Test framework and the standard library from the sibling
     checkouts (or MNCS_TEST_NATIVE / MNCS_LANGUAGE_LIBRARY overrides,
     e.g. in CI). Fail closed when a root is missing."""
     roots = [
@@ -55,7 +55,7 @@ def library_path() -> str:
         Path(os.environ.get("MNCS_TEST_NATIVE",
                             str(REPO.parent / "mncs-test" / "native"))),
         Path(os.environ.get("MNCS_LANGUAGE_LIBRARY",
-                            str(REPO.parent / "mncs-language" / "library"))),
+                            str(REPO.parent / "mncs-stdlib" / "library"))),
     ]
     missing = [str(r) for r in roots if not r.is_dir()]
     if missing:
